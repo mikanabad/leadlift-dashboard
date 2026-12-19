@@ -54,12 +54,20 @@ const Employee = {
         <section id="employee-overview" class="dashboard-section" ${this.page !== 'overview' ? 'hidden' : ''}>
         <div class="page-head">
           <div>
-            <span class="eyebrow">${U.esc(u.dept)}</span>
+            <span class="eyebrow">${U.esc(u.dept)} · ${U.esc(Store.employment(u).label)}</span>
             <h1>Hi, ${U.esc(u.name.split(' ')[0])}</h1>
             <p class="muted">Report hours and paste or upload your report text.</p>
           </div>
           ${UI.weekPicker(ws)}
         </div>
+
+        ${(() => {
+          const e = Store.employment(u);
+          if (!e.isTrainee) return '';
+          return `<div class="trainee-banner"><strong>You're in your trainee phase: day ${e.day} of ${APP_CONFIG.traineeDays}.</strong>
+            <span>On ${U.fmtDate(e.endsOn, { weekday: 'long', month: 'short', day: 'numeric' })} your account becomes ${U.esc(e.afterLabel)} automatically.</span>
+            <div class="trainee-progress"><i style="width:${(e.day / APP_CONFIG.traineeDays) * 100}%"></i></div></div>`;
+        })()}
 
         <div class="kpi-grid">
           ${UI.kpi('Total hours this week', U.fmtHours(total), `${U.fmtHours(total / 7)} daily average`)}

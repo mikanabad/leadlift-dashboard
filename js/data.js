@@ -15,6 +15,13 @@ const APP_CONFIG = {
   // Starting hourly wage for new employees (the owner can change each person's wage on the Bonus page).
   defaultHourlyWage: 3,
   currencySymbol: '$',
+  // Employment types offered at sign-up. Trainees switch automatically after `traineeDays`.
+  employmentTypes: [
+    { id: 'full-time', label: 'Full-time' },
+    { id: 'part-time', label: 'Part-time' },
+    { id: 'trainee', label: 'Trainee' },
+  ],
+  traineeDays: 14,
 };
 
 /* Default task codes used to seed the editable reference. */

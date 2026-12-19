@@ -58,6 +58,14 @@ const UI = {
     return U.esc(U.initials(user.name));
   },
 
+  /** "Full-time", "Part-time" or a highlighted "Trainee · day 5 of 14" tag. */
+  employmentTag(user) {
+    if (!user || user.role !== 'employee') return '';
+    const e = Store.employment(user);
+    if (!e.isTrainee) return `<span class="emp-tag">${e.label}</span>`;
+    return `<span class="emp-tag emp-tag-trainee" title="Becomes ${e.afterLabel} on ${U.fmtDate(e.endsOn, { month: 'short', day: 'numeric', year: 'numeric' })}">Trainee · day ${e.day} of ${APP_CONFIG.traineeDays}</span>`;
+  },
+
   avatar(user, size = 'sm') {
     return `<span class="avatar avatar-${size}" data-user-avatar="${U.esc(user.id)}">${this.avatarContent(user)}</span>`;
   },
@@ -90,11 +98,27 @@ const UI = {
           <span>${U.esc(roleLabel)}</span>
         </div>
         <nav class="sidebar-nav" aria-label="Dashboard navigation">
-          ${items.map((item) => `
+          ${items.map((item) => {
+            const link = `
             <a class="sidebar-link ${item.page === activePage ? 'active' : ''}" href="${item.href}" data-nav data-page="${item.page}" ${item.page === activePage ? 'aria-current="page"' : ''}>
               <span class="sidebar-icon" aria-hidden="true">${item.icon}</span>
               <span>${item.label}</span>
-            </a>`).join('')}
+              ${item.children ? '<span class="sidebar-caret" aria-hidden="true">›</span>' : ''}
+            </a>`;
+            if (!item.children) return link;
+            // Hover (or keyboard focus) opens a fly-out with one link per child.
+            return `
+            <div class="sidebar-group">
+              ${link}
+              <div class="sidebar-sub" role="menu" aria-label="${U.esc(item.subTitle || item.label)}">
+                ${item.subTitle ? `<span class="sidebar-sub-title">${U.esc(item.subTitle)}</span>` : ''}
+                ${item.children.map((child) => `
+                  <a class="sidebar-sub-link ${child.active ? 'active' : ''}" role="menuitem" href="${item.href}" data-nav data-page="${item.page}" ${child.attrs || ''}>
+                    <span>${U.esc(child.label)}</span>${child.meta ? `<b>${U.esc(child.meta)}</b>` : ''}
+                  </a>`).join('')}
+              </div>
+            </div>`;
+          }).join('')}
         </nav>
       </aside>`;
   },

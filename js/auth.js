@@ -21,6 +21,32 @@ const Auth = {
     this.renderDepartments();
     const signupStartDate = document.getElementById('signup-start-date');
     signupStartDate.max = U.toISO(U.today());
+    document.getElementById('signup-employment').innerHTML = APP_CONFIG.employmentTypes.map((t, i) => `
+      <label><input type="radio" name="employmentType" value="${t.id}" ${i === 0 ? 'checked' : ''}><span>${t.label}</span></label>`).join('');
+
+    // Trainee: ask what they become after 2 weeks and show the date it happens.
+    const syncTrainee = () => {
+      const isEmployee = signupForm.querySelector('input[name="role"]:checked').value === 'employee';
+      const isTrainee = isEmployee && signupForm.querySelector('input[name="employmentType"]:checked').value === 'trainee';
+      document.getElementById('field-after-training').hidden = !isTrainee;
+      const hint = document.getElementById('trainee-hint');
+      hint.hidden = !isTrainee;
+      if (!isTrainee) return;
+      const after = signupForm.afterTraining.selectedOptions[0].textContent;
+      if (!signupStartDate.value) {
+        hint.textContent = `The trainee phase lasts ${APP_CONFIG.traineeDays} days from the start date, then the account switches to ${after} automatically.`;
+        return;
+      }
+      const ends = U.addDays(U.parse(signupStartDate.value), APP_CONFIG.traineeDays);
+      const done = ends <= U.today();
+      hint.textContent = done
+        ? `This start date is more than ${APP_CONFIG.traineeDays} days ago, so the trainee phase is already over: the account will be ${after}.`
+        : `Trainee until ${U.fmtDate(U.addDays(ends, -1), { month: 'short', day: 'numeric', year: 'numeric' })}, then ${after} automatically from ${U.fmtDate(ends, { month: 'short', day: 'numeric' })}.`;
+    };
+    signupForm.addEventListener('change', (e) => {
+      if (['employmentType', 'afterTraining', 'startDate', 'role'].includes(e.target.name)) syncTrainee();
+    });
+    signupStartDate.addEventListener('input', syncTrainee);
 
     // Tabs
     view.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -36,6 +62,8 @@ const Auth = {
       signupStartDate.required = isEmployee;
       if (!isEmployee) signupStartDate.value = '';
       document.getElementById('field-admin-code').hidden = role !== 'admin';
+      document.getElementById('field-employment').hidden = !isEmployee;
+      if (typeof syncTrainee === 'function') syncTrainee();
     };
     signupForm.querySelectorAll('input[name="role"]').forEach((r) => r.addEventListener('change', syncSignupRole));
     syncSignupRole();
@@ -79,6 +107,8 @@ const Auth = {
       const role = fd.get('role');
       const dept = fd.get('dept');
       const startDate = fd.get('startDate');
+      const employmentType = fd.get('employmentType') || 'full-time';
+      const afterTraining = fd.get('afterTraining') === 'part-time' ? 'part-time' : 'full-time';
 
       if (name.length < 2) return this.error(signupForm, 'Please enter your full name.');
       if (!/^\S+@\S+\.\S+$/.test(email)) return this.error(signupForm, 'Please enter a valid email.');
@@ -101,9 +131,11 @@ const Auth = {
         role,
         dept: role === 'employee' ? dept : null,
         startDate: role === 'employee' ? startDate : null,
+        ...(role === 'employee' ? { employmentType, ...(employmentType === 'trainee' ? { afterTraining } : {}) } : {}),
         ...(role === 'employee' ? { targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 } : {}),
         createdAt: Date.now(),
       });
+      if (user.employmentType === 'trainee') Store.init(); // switches it straight away if the 2 weeks are already over
       Store.setSession(user.id);
       signupForm.reset();
       syncSignupRole();

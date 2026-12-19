@@ -8,6 +8,7 @@ const Owner = {
   page: 'overview',
   selectedTeamId: '',
   editingTeamId: '',
+  bonusDept: '', // '' = all employees, otherwise a department name
 
   mount(user) {
     this.user = user;
@@ -96,6 +97,25 @@ const Owner = {
     return Store.teams().map((team) => this.teamStats(team));
   },
 
+  /** Bonus totals for one department ('' = everyone): own bonuses + the team-leader extra. */
+  bonusSummary(dept, stats) {
+    const people = this.employees().filter((user) => !dept || user.dept === dept).map((user) => this.statsFor(user));
+    const hours = people.reduce((sum, p) => sum + p.hours, 0);
+    const points = people.reduce((sum, p) => sum + p.points, 0);
+    const own = people.reduce((sum, p) => sum + p.ownBonus, 0);
+    const leaderExtra = this.staffedTeams(stats).filter((st) => !dept || st.team.department === dept)
+      .reduce((sum, st) => sum + (st.leader ? st.leaderBonus - st.leader.ownBonus : 0), 0);
+    return {
+      count: people.length,
+      hours,
+      points,
+      performance: hours ? people.reduce((sum, p) => sum + p.performance * p.hours, 0) / hours : 0,
+      own,
+      leaderExtra,
+      total: own + leaderExtra,
+    };
+  },
+
   formatMoney(value) {
     return `${APP_CONFIG.currencySymbol || ''}${(Number(value) || 0).toFixed(2)}`;
   },
@@ -121,6 +141,16 @@ const Owner = {
       .sort((a, b) => U.compareEmploymentTenure(a.user, b.user));
     const totalHours = employees.reduce((sum, user) => sum + this.statsFor(user).hours, 0);
     const totalPoints = employees.reduce((sum, user) => sum + this.statsFor(user).points, 0);
+    if (this.bonusDept && !departments.includes(this.bonusDept)) this.bonusDept = '';
+    const bonusDept = this.bonusDept;
+    const bonusEmployees = bonusDept ? employees.filter((e) => e.dept === bonusDept) : employees;
+    const bonusReports = bonusDept ? weekReports.filter((r) => Store.getUser(r.userId)?.dept === bonusDept) : weekReports;
+    const bonusStats = bonusDept ? stats.filter((st) => st.team.department === bonusDept) : stats;
+    const bonusScope = this.bonusSummary(bonusDept, stats);
+    const bonusMenu = [
+      { label: 'All employees', dept: '', meta: this.formatMoney(this.bonusSummary('', stats).total) },
+      ...departments.map((d) => ({ label: d, dept: d, meta: this.formatMoney(this.bonusSummary(d, stats).total) })),
+    ];
     const selectedTeam = teams.find((team) => team.id === this.selectedTeamId) || teams[0];
     if (selectedTeam) this.selectedTeamId = selectedTeam.id;
 
@@ -131,7 +161,12 @@ const Owner = {
         { page: 'employees', href: '#owner-employees', icon: '♙', label: 'All employees' },
         { page: 'organization', href: '#owner-organization', icon: '♧', label: 'Departments & teams' },
         { page: 'team-performance', href: '#owner-team-performance', icon: '◫', label: 'Team performance' },
-        { page: 'bonus', href: '#owner-bonus', icon: '％', label: 'Bonus' },
+        { page: 'bonus', href: '#owner-bonus', icon: '％', label: 'Bonus',
+          subTitle: 'Bonus by department · this week',
+          children: bonusMenu.map((m) => ({
+            label: m.label, meta: m.meta, active: this.page === 'bonus' && bonusDept === m.dept,
+            attrs: `data-bonus-dept="${U.esc(m.dept)}"`,
+          })) },
       ], this.page)}
       <div class="dashboard-main">
       ${UI.topbar(this.user)}
@@ -185,7 +220,7 @@ const Owner = {
               <button class="employee-directory-item" data-emp="${U.esc(row.user.id)}">
                 ${UI.avatar(row.user)}
                 <span class="employee-directory-info">
-                  <strong>${U.esc(row.user.name)}</strong>
+                  <strong>${U.esc(row.user.name)} ${UI.employmentTag(row.user)}</strong>
                   <span>${U.esc(row.user.dept)} · ${U.esc(row.user.email)}</span>
                   <span class="employee-tenure">${U.esc(U.employmentSummary(row.user.startDate))}</span>
                 </span>
@@ -218,28 +253,38 @@ const Owner = {
 
         <section id="owner-bonus" class="dashboard-section" ${this.page !== 'bonus' ? 'hidden' : ''}>
           <div class="page-head">
-            <div><span class="eyebrow">Bonus</span><h1>Performance & bonus settings</h1><p class="muted">Set reference task minutes and each employee's expected minutes per hour, wage and bonus percentage.</p></div>
+            <div><span class="eyebrow">Bonus</span><h1>${bonusDept ? U.esc(bonusDept) : 'All employees'}</h1><p class="muted">Points, performance and bonuses ${bonusDept ? 'for this department' : 'for every department'}. Set points per key task, targets, wages and bonus percentages.</p></div>
             ${UI.weekPicker(weekStart)}
+          </div>
+          <div class="bonus-tabs" role="tablist" aria-label="Bonus by department">
+            ${bonusMenu.map((m) => `<a class="bonus-tab ${bonusDept === m.dept ? 'active' : ''}" role="tab" aria-selected="${bonusDept === m.dept}" href="#owner-bonus" data-nav data-page="bonus" data-bonus-dept="${U.esc(m.dept)}">${U.esc(m.label)} <b>${m.meta}</b></a>`).join('')}
+          </div>
+          <div class="kpi-grid">
+            ${UI.kpi('Employees', bonusScope.count, bonusDept ? 'in this department' : 'all departments')}
+            ${UI.kpi('Points earned', Math.round(bonusScope.points).toLocaleString('en-US'), `${U.fmtHours(bonusScope.hours)} logged`)}
+            ${UI.kpi('Average performance', this.formatPercent(bonusScope.performance), 'weighted by hours')}
+            ${UI.kpi('Total bonuses', this.formatMoney(bonusScope.total), `${this.formatMoney(bonusScope.own)} own + ${this.formatMoney(bonusScope.leaderExtra)} leader`)}
           </div>
           <section class="card owner-formula-note">
             <strong>Calculation</strong>
-            <p>Performance = (reference task minutes ÷ logged hours) ÷ target task minutes per hour. A 60-minute task estimate per logged hour equals 100% against the default target of 60. Performance used for bonuses is capped at ${this.formatPercent(Number(APP_CONFIG.performanceCap) || 1)}, so extra task quantities can't raise pay further; reports over the cap are listed under Report workload checks. Own bonus = hours × hourly wage × bonus percentage. A team leader also earns their own bonus plus their hourly-pay bonus multiplied by the members' hours-weighted average performance.</p>
+            <p>Performance = points per hour divided by that person’s target. Own bonus = hours × hourly wage × the bonus percentage. A team lead earns their own bonus plus a bonus on the hours-weighted average performance of their members, so the amount does not grow just because the team is bigger.</p>
           </section>
           <section class="card">
             <div class="card-head"><div><h2>Report workload checks</h2><p class="muted">Reports where key-code reference time exceeds entered work hours.</p></div></div>
-            ${this.renderWorkloadChecks(weekReports)}
+            ${this.renderWorkloadChecks(bonusReports)}
           </section>
           <section class="card">
-            <div class="card-head"><div><h2>Reference minutes per key code</h2><p class="muted">Each quantity adds the key code's estimated standard minutes to the employee's output.</p></div></div>
-            ${this.renderTaskPoints()}
+            <div class="card-head"><div><h2>Points per key task</h2><p class="muted">Employees earn these points for every task they report. 1 point = 1 standard minute of work, so a task worth 5 points takes about 5 minutes. Changing a value here updates every employee's performance % and bonus.</p></div></div>
+            ${bonusDept ? `<p class="muted">Points apply to every department, so they're edited on the all-employees view.</p>
+              <div class="form-actions"><a class="btn btn-ghost btn-sm" href="#owner-bonus" data-nav data-page="bonus" data-bonus-dept="">Edit points on All employees</a></div>` : this.renderTaskPoints()}
           </section>
           <section class="card">
-            <div class="card-head"><div><h2>Employee targets & rates</h2><p class="muted">Target is standard task minutes per logged hour (default 60). Bonus percentage is 0–100. New employees start at ${this.formatMoney(APP_CONFIG.defaultHourlyWage)}/hour; changes here are kept.</p></div></div>
-            ${this.renderEmployeeSettings(employees)}
+            <div class="card-head"><div><h2>Employee targets & rates</h2><p class="muted">Target is the points an employee should earn per logged hour (default 60 = 100%). Points and performance below are for the selected week. Bonus percentage is 0–100. New employees start at ${this.formatMoney(APP_CONFIG.defaultHourlyWage)}/hour; changes here are kept.</p></div></div>
+            ${this.renderEmployeeSettings(bonusEmployees)}
           </section>
           <section class="card">
             <div class="card-head"><div><h2>Team bonus ranking</h2><p class="muted">Lead bonus includes their own bonus and the team performance component.</p></div></div>
-            ${this.renderBonusRankings(stats)}
+            ${this.renderBonusRankings(bonusStats)}
           </section>
         </section>
       </main>
@@ -395,11 +440,11 @@ const Owner = {
       </div>
     </div>
     ${people.length ? `<div class="table-wrap"><table class="table owner-table">
-      <thead><tr><th>Employee</th><th>Role</th><th class="num">Logged hours</th><th class="num">Task time</th><th class="num">Task min/hour</th><th class="num">Target min/hour</th><th class="num">Performance</th></tr></thead>
+      <thead><tr><th>Employee</th><th>Role</th><th class="num">Logged hours</th><th class="num">Points</th><th class="num">Points/hour</th><th class="num">Target points/hour</th><th class="num">Performance</th></tr></thead>
       <tbody>${people.map((person) => `
         <tr><td><strong>${U.esc(person.user.name)}</strong></td>
           <td>${person.user.id === stat.team.leaderId ? '<span class="badge">Team leader</span>' : 'Member'}</td>
-          <td class="num">${U.fmtHours(person.hours)}</td><td class="num">${U.fmtHours(person.points / 60)}</td>
+          <td class="num">${U.fmtHours(person.hours)}</td><td class="num">${Math.round(person.points)}</td>
           <td class="num">${person.pointsPerHour.toFixed(2)}</td><td class="num">${person.target.toFixed(2)}</td>
           <td class="num owner-percent">${this.formatPercent(person.performance)}${person.capped ? `<span class="capped-note">capped · raw ${this.formatPercent(person.rawPerformance)}</span>` : ''}</td></tr>`).join('')}</tbody>
     </table></div>` : '<p class="empty">Assign a leader and members to this team to see their performance.</p>'}`;
@@ -436,23 +481,23 @@ const Owner = {
     const tasks = Store.taskCodes().slice().sort((a, b) => a.code.localeCompare(b.code));
     return `<form id="owner-task-points-form" novalidate>
       <div class="table-wrap"><table class="table owner-table">
-        <thead><tr><th>Key code</th><th>Task</th><th class="num">Standard minutes per quantity</th></tr></thead>
+        <thead><tr><th>Key code</th><th>Task</th><th class="num">Points per task</th></tr></thead>
         <tbody>${tasks.map((task) => `<tr><td><code>${U.esc(task.code)}</code></td><td>${U.esc(task.label)}</td>
-          <td class="num"><input class="owner-points-input" type="number" min="0" step="0.1" name="points" data-task-code="${U.esc(task.code)}" value="${Number(task.referenceMinutes || task.points) || 0}" aria-label="Standard minutes for ${U.esc(task.code)}"></td></tr>`).join('')}</tbody>
+          <td class="num"><input class="owner-points-input" type="number" min="0" step="0.1" name="points" data-task-code="${U.esc(task.code)}" value="${Number(task.referenceMinutes || task.points) || 0}" aria-label="Points for ${U.esc(task.code)}"></td></tr>`).join('')}</tbody>
       </table></div>
       <p class="form-error" hidden></p>
-      <div class="form-actions"><button class="btn btn-primary" type="submit">Save reference times</button></div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save points</button></div>
     </form>`;
   },
 
   renderEmployeeSettings(employees) {
     if (!employees.length) return '<p class="empty">No employees available.</p>';
     return `<div class="table-wrap"><table class="table owner-table owner-settings-table">
-      <thead><tr><th>Employee</th><th>Department</th><th class="num">Target task min/hour</th><th class="num">Hourly wage (${APP_CONFIG.currencySymbol || ''})</th><th class="num">Bonus %</th><th></th></tr></thead>
+      <thead><tr><th>Employee</th><th>Department</th><th class="num">Target points/hour</th><th class="num">Hourly wage (${APP_CONFIG.currencySymbol || ''})</th><th class="num">Bonus %</th><th></th></tr></thead>
       <tbody>${employees.map((employee) => `<tr>
-        <td><strong>${U.esc(employee.name)}</strong><span class="owner-own-bonus">Own bonus: ${this.formatMoney(this.statsFor(employee).ownBonus)}</span></td><td>${U.esc(employee.dept)}</td>
+        <td><strong>${U.esc(employee.name)}</strong>${(() => { const st = this.statsFor(employee); return `<span class="owner-own-bonus">${Math.round(st.points)} pts · ${this.formatPercent(st.performance)} performance · Own bonus: ${this.formatMoney(st.ownBonus)}</span>`; })()}</td><td>${U.esc(employee.dept)}</td>
         <td colspan="4"><form class="owner-employee-settings" data-user-id="${U.esc(employee.id)}" novalidate>
-          <input type="number" name="target" min="0.01" step="0.01" value="${Number(employee.targetPointsPerHour) || 60}" aria-label="Target task minutes per hour for ${U.esc(employee.name)}">
+          <input type="number" name="target" min="0.01" step="0.01" value="${Number(employee.targetPointsPerHour) || 60}" aria-label="Target points per hour for ${U.esc(employee.name)}">
           <input type="number" name="wage" min="0" step="0.01" value="${Number(employee.hourlyWage) || 0}" aria-label="Hourly wage for ${U.esc(employee.name)}">
           <input type="number" name="rate" min="0" max="100" step="0.1" value="${Number(employee.bonusRate) || 0}" aria-label="Bonus percentage for ${U.esc(employee.name)}">
           <button class="btn btn-ghost btn-sm" type="submit">Save</button>
@@ -500,6 +545,12 @@ const Owner = {
       if (nav) {
         event.preventDefault();
         this.page = nav.dataset.nav || nav.dataset.page;
+        if (this.page === 'bonus') {
+          this.bonusDept = nav.dataset.bonusDept || '';
+          this.render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
         this.render();
         if (this.page === 'team-performance') {
           const section = document.getElementById('owner-team-performance');
@@ -586,7 +637,7 @@ const Owner = {
     if (invalid) return this.showFormError(form, 'Points must be zero or a positive number.');
     inputs.forEach((input) => Store.saveTaskPoints(input.dataset.taskCode, Number(input.value)));
     this.render();
-    UI.toast('Reference task times saved.');
+    UI.toast('Points saved. Performance and bonuses are updated.');
   },
 
   saveEmployeeSettings(form) {

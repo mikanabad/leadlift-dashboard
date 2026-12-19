@@ -128,6 +128,13 @@ code { color: var(--key-code-color); font-family: var(--mono); font-size: 12px; 
   background: var(--brand-soft); color: var(--brand); border: 1px solid var(--brand-line);
 }
 .badge { white-space: nowrap; }
+.emp-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-left: 6px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 11px; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+.emp-tag-trainee { background: #fff3e0; color: #9a5c00; }
+.field-hint { margin-top: -6px; color: var(--muted); font-size: 12px; }
+.trainee-banner { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid #e8c58d; border-radius: var(--radius); background: #fff8eb; color: #6b4300; }
+.trainee-banner span { font-size: 13px; }
+.trainee-progress { height: 6px; margin-top: 6px; border-radius: 99px; background: #f3dfbd; overflow: hidden; }
+.trainee-progress i { display: block; height: 100%; background: #c27a12; border-radius: inherit; }
 .badge-soft { height: 20px; padding: 0 8px; margin-left: 6px; font-size: 10px; }
 
 /* ---------- Forms ---------- */
@@ -247,6 +254,36 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .sidebar-link:hover { background: var(--surface-2); color: var(--text); }
 .sidebar-link.active { background: var(--brand-soft); color: var(--brand-2); }
 .sidebar-icon { width: 20px; text-align: center; font-size: 17px; }
+.sidebar { z-index: 30; }
+.sidebar-caret { margin-left: auto; color: var(--faint); font-size: 18px; }
+/* Bonus fly-out: opens on hover or keyboard focus, to the right of the sidebar */
+.sidebar-group { position: relative; }
+.sidebar-sub {
+  position: absolute; left: calc(100% + 10px); top: -8px; z-index: 40; display: none; gap: 2px;
+  min-width: 300px; padding: 8px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; box-shadow: var(--shadow);
+}
+.sidebar-sub::before { content: ''; position: absolute; left: -12px; top: 0; bottom: 0; width: 12px; } /* hover bridge */
+.sidebar-group:hover .sidebar-sub, .sidebar-group:focus-within .sidebar-sub { display: grid; }
+.sidebar-group:hover > .sidebar-link { background: var(--surface-2); color: var(--text); }
+.sidebar-sub-title { padding: 6px 10px 8px; color: var(--faint); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.sidebar-sub-link {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 12px;
+  border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 13px;
+}
+.sidebar-sub-link b { color: var(--brand-2); font-variant-numeric: tabular-nums; }
+.sidebar-sub-link:hover { background: var(--surface-2); }
+.sidebar-sub-link.active { background: var(--brand-soft); color: var(--brand-2); }
+/* Same choices as tabs on the Bonus page (works on phones, where there's no hover) */
+.bonus-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.bonus-tab {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--border-2);
+  border-radius: 999px; background: var(--surface); color: var(--muted); font-weight: 600; font-size: 13px; text-decoration: none;
+}
+.bonus-tab b { color: var(--text); font-variant-numeric: tabular-nums; }
+.bonus-tab:hover { border-color: var(--brand-line); color: var(--text); }
+.bonus-tab.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.bonus-tab.active b { color: #fff; }
 .dashboard-main .topbar { top: 0; }
 .dashboard-main .topbar > .brand { display: none; }
 .brand { display: flex; align-items: center; gap: 12px; }
@@ -733,6 +770,8 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .sidebar-nav { display: flex; gap: 4px; overflow-x: auto; }
   .sidebar-link { min-height: 38px; padding: 0 10px; white-space: nowrap; font-size: 12px; }
   .sidebar-icon { display: none; }
+  .sidebar-caret, .sidebar-sub { display: none !important; }
+  .sidebar-group { display: contents; }
   .dashboard-main .topbar { position: sticky; }
 }
 @media (max-width: 560px) {

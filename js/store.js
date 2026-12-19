@@ -87,14 +87,14 @@ const Store = (() => {
   function demoEmployeeList() {
     const demoPass = hashPassword('demo123');
     return [
-      { id: 'u_maria', name: 'Maria Santos', email: 'maria@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2021-02-01', base: 7.5, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_john', name: 'John Reyes', email: 'john@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2024-06-03', base: 6.5, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_sofia', name: 'Sofia Reyes', email: 'sofia@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2025-01-13', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_angela', name: 'Angela Cruz', email: 'angela@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2020-06-15', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_mark', name: 'Mark Dela Rosa', email: 'mark@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2023-08-21', base: 7.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_paolo', name: 'Paolo Garcia', email: 'paolo@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2022-04-04', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_carla', name: 'Carla Mendoza', email: 'carla@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2021-09-06', base: 7.25, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
-      { id: 'u_rafael', name: 'Rafael Bautista', email: 'rafael@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2024-02-19', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
+      { id: 'u_maria', name: 'Maria Santos', email: 'maria@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2021-02-01', base: 7.5, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
+      { id: 'u_john', name: 'John Reyes', email: 'john@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2024-06-03', base: 6.5, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
+      { id: 'u_sofia', name: 'Sofia Reyes', email: 'sofia@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2025-01-13', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'part-time' },
+      { id: 'u_angela', name: 'Angela Cruz', email: 'angela@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2020-06-15', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
+      { id: 'u_mark', name: 'Mark Dela Rosa', email: 'mark@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2023-08-21', base: 7.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
+      { id: 'u_paolo', name: 'Paolo Garcia', email: 'paolo@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2022-04-04', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
+      { id: 'u_carla', name: 'Carla Mendoza', email: 'carla@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2021-09-06', base: 7.25, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
+      { id: 'u_rafael', name: 'Rafael Bautista', email: 'rafael@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2024-02-19', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
     ];
   }
 
@@ -108,7 +108,7 @@ const Store = (() => {
       const demo = demoList.find((item) => item.id === user.id);
       if (!demo || user.role !== 'employee') return user;
       const updated = { ...user };
-      ['targetPointsPerHour', 'hourlyWage', 'bonusRate', 'startDate'].forEach((key) => {
+      ['targetPointsPerHour', 'hourlyWage', 'bonusRate', 'startDate', 'employmentType'].forEach((key) => {
         if (updated[key] == null) {
           updated[key] = demo[key];
           changed = true;
@@ -137,6 +137,47 @@ const Store = (() => {
     const next = users().map((user) => (user.role === 'employee' ? { ...user, hourlyWage: wage } : user));
     saveUsers(next);
     ls.set('ll_wage_migration', '1');
+  }
+
+  /* ---------- Employment type (Full-time / Part-time / Trainee) ---------- */
+  const typeLabel = (id) => (APP_CONFIG.employmentTypes.find((t) => t.id === id) || {}).label || 'Full-time';
+
+  /** First day the person is no longer a trainee: start date + traineeDays. */
+  function traineeEndDate(user) {
+    if (!U.isValidEmploymentStartDate(user.startDate, U.parse('9999-12-31'))) return '';
+    return U.toISO(U.addDays(U.parse(user.startDate), APP_CONFIG.traineeDays));
+  }
+
+  /** Current employment for display: works even before the stored type is updated. */
+  function employment(user) {
+    const after = user.afterTraining === 'part-time' ? 'part-time' : 'full-time';
+    if (user.employmentType === 'trainee') {
+      const endsOn = traineeEndDate(user);
+      const today = U.toISO(U.today());
+      if (endsOn && today < endsOn) {
+        const day = U.daysInRange(user.startDate, today).length;
+        return { type: 'trainee', label: 'Trainee', isTrainee: true, endsOn, after, afterLabel: typeLabel(after),
+          day: Math.max(1, Math.min(day, APP_CONFIG.traineeDays)) };
+      }
+      return { type: after, label: typeLabel(after), isTrainee: false };
+    }
+    const type = user.employmentType === 'part-time' ? 'part-time' : 'full-time';
+    return { type, label: typeLabel(type), isTrainee: false };
+  }
+
+  /** Saves the switch for trainees whose 2 weeks are over, and gives older accounts a type. */
+  function migrateEmploymentTypes() {
+    let changed = false;
+    const next = users().map((user) => {
+      if (user.role !== 'employee') return user;
+      if (!user.employmentType) { changed = true; return { ...user, employmentType: 'full-time' }; }
+      if (user.employmentType !== 'trainee') return user;
+      const current = employment(user);
+      if (current.isTrainee) return user;
+      changed = true;
+      return { ...user, employmentType: current.type, traineeCompletedOn: traineeEndDate(user) };
+    });
+    if (changed) saveUsers(next);
   }
 
   function teamNameFromLeader(leader) {
@@ -597,6 +638,7 @@ const Store = (() => {
     ensureDemoOwner();
     ensureDemoEmployees();
     migrateStartingWages();
+    migrateEmploymentTypes();
     initializeOrganization();
     migrateReportKeyCodes();
     ensureDemoPerformanceScenario();
@@ -620,6 +662,7 @@ const Store = (() => {
     taskCodes, saveTaskCode, saveTaskPoints,
     estimateTaskMinutes,
     dailyHours, weeklyHours, reportsInWeek, taskTotals,
+    employment, traineeEndDate,
     init, resetDemo,
   };
 })();

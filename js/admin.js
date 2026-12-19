@@ -131,7 +131,7 @@ const Admin = {
               <button class="employee-directory-item" data-emp="${row.user.id}">
                 ${UI.avatar(row.user)}
                 <span class="employee-directory-info">
-                  <strong>${U.esc(row.user.name)}</strong>
+                  <strong>${U.esc(row.user.name)} ${UI.employmentTag(row.user)}</strong>
                   <span>${U.esc(row.user.dept)} · ${U.esc(row.user.email)}</span>
                   <span class="employee-tenure">${U.esc(U.employmentSummary(row.user.startDate))}</span>
                 </span>
@@ -485,8 +485,8 @@ const Admin = {
       <div class="emp-head">
         ${UI.avatar(e, 'lg')}
         <div>
-          <strong>${U.esc(e.name)}</strong>
-          <span class="muted">${U.esc(e.dept)} · ${U.esc(e.email)}</span>
+          <strong>${U.esc(e.name)} ${UI.employmentTag(e)}</strong>
+          <span class="muted">${U.esc(e.dept)} · ${U.esc(Store.employment(e).label)} · ${U.esc(e.email)}</span>
           <span class="faint">${U.fmtWeek(ws)}</span>
         </div>
       </div>

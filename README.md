@@ -29,10 +29,16 @@ Other ways to run it:
 | Employee | rafael@leadlift.com | demo123 | Google & Reputation Management |
 
 To sign up as an **Admin**, you need the access code `LEADLIFT-ADMIN` (change it in `js/data.js`).
-Employees pick their department and company start date when they sign up.
+Employees pick their department, company start date and employment type (**Full-time**, **Part-time** or **Trainee**)
+when they sign up. The trainee phase lasts **2 weeks** from the start date (`traineeDays` in `js/data.js`); trainees also
+choose what they become afterwards, and the account switches automatically on the day it ends. Trainees see a
+"day X of 14" banner, and Admin/Owner employee lists show each person's type.
 
 The Owner dashboard can add departments and teams, assign a team leader and members,
-set key-code reference times and employee bonus settings, and compare weekly team performance.
+set points per key task and employee bonus settings, and compare weekly team performance.
+Hover **Bonus** in the sidebar to see each department's bonus total for the week and jump to that
+department's bonus page (clicking **Bonus** itself shows all employees). The Bonus page also has
+department tabs, which work on phones.
 New departments appear in employee signup. Team performance and bonuses use the selected
 Sunday–Saturday week. Amounts are shown in dollars; every employee starts at **$3/hour**
 (`defaultHourlyWage` in `js/data.js`), and wages the owner changes on the Bonus page are kept.

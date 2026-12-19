@@ -59,6 +59,14 @@
           </div>
           <label class="field" id="field-dept"><span>Department</span><select name="dept" id="signup-dept"></select></label>
           <label class="field" id="field-start-date"><span>Start date at company</span><input type="date" name="startDate" id="signup-start-date" required></label>
+          <div class="field" id="field-employment">
+            <span>Employment type</span>
+            <div class="seg seg-full" id="signup-employment"></div>
+          </div>
+          <label class="field" id="field-after-training" hidden><span>After the 2-week trainee phase, becomes</span>
+            <select name="afterTraining"><option value="full-time">Full-time</option><option value="part-time">Part-time</option></select>
+          </label>
+          <p class="field-hint" id="trainee-hint" hidden></p>
           <label class="field" id="field-admin-code" hidden><span>Admin access code</span><input type="text" name="adminCode" placeholder="Ask your manager for the code"></label>
           <p class="form-error" hidden></p>
           <button type="submit" class="btn btn-primary btn-block">Create account</button>
