@@ -536,6 +536,7 @@ const Admin = {
         </div>
         <h4>Key task summary</h4>
         ${UI.reportTaskSummary(report.tasks)}
+        ${UI.reportLinks(report.notes)}
         <h4>Full report</h4>
         <p class="history-detail-text">${U.esc(report.notes || 'No report text was saved for this date.')}</p>
       </div>`, { wide: true });

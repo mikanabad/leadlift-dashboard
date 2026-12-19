@@ -109,16 +109,63 @@ const U = {
     return `${parseFloat((h || 0).toFixed(2))}h`;
   },
 
+  /**
+   * Reads a report top to bottom.
+   * - A `##key-code` line opens a section; every link after it belongs to that code
+   *   until the next code (blank lines and notes don't end a section).
+   * - Each unique link = 1. Repeats are flagged and not counted.
+   * - Quantity: unique links if there are any; otherwise a typed `x40`; otherwise 1 per mention.
+   * - Links above the first code are returned as `unassigned` and not counted.
+   */
+  parseReport(text) {
+    const tokenRe = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×)\s*(\d+)\b)?|\b((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
+    const sections = new Map();
+    const unassigned = [];
+    let current = null;
+    String(text || '').split(/\r?\n/).forEach((line) => {
+      tokenRe.lastIndex = 0;
+      let m;
+      while ((m = tokenRe.exec(line)) !== null) {
+        if (m[2]) {
+          const code = `##${m[2].toLowerCase()}`;
+          if (!sections.has(code)) sections.set(code, { code, mentions: 0, typed: null, links: [], duplicates: [], seen: new Set() });
+          current = sections.get(code);
+          current.mentions += 1;
+          if (m[3]) current.typed = (current.typed || 0) + Number(m[3]);
+        } else if (m[4]) {
+          const link = m[4].replace(/[.,;:!?)\]}]+$/, '');
+          if (!current) { unassigned.push(link); continue; }
+          const key = U.normalizeLink(link);
+          if (current.seen.has(key)) current.duplicates.push(link);
+          else { current.seen.add(key); current.links.push(link); }
+        }
+      }
+    });
+    const list = [...sections.values()].map(({ seen, ...sec }) => {
+      const fromLinks = sec.links.length > 0;
+      const qty = fromLinks ? sec.links.length : (sec.typed || sec.mentions);
+      return { ...sec, qty, fromLinks, mismatch: fromLinks && sec.typed != null && sec.typed !== sec.links.length };
+    });
+    return { sections: list, tasks: list.map((sec) => ({ code: sec.code, qty: sec.qty })), unassigned };
+  },
+
+  /** Same link written differently counts once: ignores https://, www., a trailing / and capitals in the site name. */
+  normalizeLink(link) {
+    const bare = String(link).trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+    const slash = bare.indexOf('/');
+    const host = (slash < 0 ? bare : bare.slice(0, slash)).toLowerCase();
+    const path = slash < 0 ? '' : bare.slice(slash).replace(/\/+$/, '');
+    return host + path;
+  },
+
+  /** Safe clickable href for a link found in a report (http/https only). */
+  linkHref(link) {
+    const href = /^https?:\/\//i.test(link) ? link : `https://${link}`;
+    return /^https?:\/\/[^\s]+$/i.test(href) ? href : '';
+  },
+
   extractKeyCodes(text) {
-    const found = new Map();
-    const pattern = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×)\s*(\d+)\b)?/gi;
-    let match;
-    while ((match = pattern.exec(String(text || ''))) !== null) {
-      const code = `##${match[2].toLowerCase()}`;
-      const quantity = Number(match[3]) || 1;
-      found.set(code, (found.get(code) || 0) + quantity);
-    }
-    return [...found].map(([code, qty]) => ({ code, qty }));
+    return U.parseReport(text).tasks;
   },
 
   uid(prefix = 'id') {

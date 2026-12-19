@@ -648,6 +648,18 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .detected-code-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
 .detected-code-item > span:last-child { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .detected-code-item .chip { max-width: 100%; }
+.text-warn { color: #9a5c00; }
+.link-warning { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff8eb; border: 1px solid #e8c58d; color: #6b4300; font-size: 12px; }
+.link-list { display: block; margin-top: 2px; color: #9a5c00; overflow-wrap: anywhere; }
+.link-count-note { display: block; margin-top: 2px; color: var(--brand-3); font-size: 11px; font-weight: 600; }
+.report-task-table input[readonly] { background: var(--surface-2); color: var(--text); font-weight: 700; cursor: not-allowed; }
+.history-detail h4 { margin-top: 20px; }
+.history-detail-meta + h4 { margin-top: 0; }
+.report-links { display: grid; gap: 8px; margin-bottom: 18px; }
+.report-link-group { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 10px 12px; }
+.report-link-group summary { cursor: pointer; font-size: 13px; }
+.report-link-group ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 3px; max-height: 260px; overflow-y: auto; font-size: 12.5px; }
+.report-link-group a { color: var(--brand-2); overflow-wrap: anywhere; }
 .detected-code-item .chip code { white-space: normal; overflow-wrap: anywhere; }
 .code-picker { position: relative; }
 .suggest {

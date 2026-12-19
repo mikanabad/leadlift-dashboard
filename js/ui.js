@@ -206,6 +206,24 @@ const UI = {
       </ul>`;
   },
 
+  /** Links found under each key code in a report, as clickable proof. */
+  reportLinks(notes) {
+    const sections = U.parseReport(notes || '').sections.filter((sec) => sec.links.length);
+    if (!sections.length) return '';
+    return `
+      <h4>Links submitted</h4>
+      <div class="report-links">
+        ${sections.map((sec) => `
+          <details class="report-link-group" ${sections.length === 1 ? 'open' : ''}>
+            <summary><code>${U.esc(sec.code)}</code> <b>${sec.links.length} link${sec.links.length === 1 ? '' : 's'}</b>${sec.duplicates.length ? ` <span class="muted">· ${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</span>` : ''}</summary>
+            <ol>${sec.links.map((link) => {
+              const href = U.linkHref(link);
+              return `<li>${href ? `<a href="${U.esc(href)}" target="_blank" rel="noopener noreferrer">${U.esc(link)}</a>` : U.esc(link)}</li>`;
+            }).join('')}</ol>
+          </details>`).join('')}
+      </div>`;
+  },
+
   reportTaskSummary(tasks) {
     if (!Array.isArray(tasks) || !tasks.length) {
       return '<p class="empty">No key tasks were added to this report.</p>';

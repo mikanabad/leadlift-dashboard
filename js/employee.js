@@ -109,7 +109,7 @@ const Employee = {
 
               <section class="report-task-summary">
                 <div class="report-task-heading">
-                  <div><h3>Key-task summary</h3><p class="muted">Type a key code, click a suggestion, then enter the quantity.</p></div>
+                  <div><h3>Key-task summary</h3><p class="muted">Fills in from your report. Codes with links are counted for you; for other tasks, type a code and its quantity.</p></div>
                   <button type="button" class="btn btn-ghost btn-sm" data-task-action="add">Add task</button>
                 </div>
                 <div class="table-wrap">
@@ -128,11 +128,11 @@ const Employee = {
                 </label>
                 <label class="field">
                   <span>Report</span>
-                  <textarea id="report-text" name="notes" rows="10" placeholder="Paste or type your report here…"></textarea>
+                  <textarea id="report-text" name="notes" rows="10" placeholder="##iformative&#10;https://www.yelp.com/biz/your-client&#10;https://www.manta.com/c/your-client&#10;&#10;##gmb-review-replied&#10;https://g.page/r/abc/review"></textarea>
                 </label>
                 <div class="detected-code-section">
                   <strong>Key codes found in report</strong>
-                  <p class="muted">Codes in your uploaded or pasted report are detected and saved automatically.</p>
+                  <p class="muted">Put each key code on its own line and paste its links under it. Every link counts as 1 until the next code. The summary table fills in automatically.</p>
                   <div id="detected-key-codes" class="detected-key-codes" aria-live="polite"></div>
                 </div>
               </div>
@@ -188,6 +188,7 @@ const Employee = {
     return [...root.querySelectorAll('[data-task-row]')].map((row) => ({
       code: row.querySelector('[name="taskCode"]').value,
       qty: row.querySelector('[name="taskQty"]').value,
+      fromLinks: row.dataset.fromLinks === '1',
     }));
   },
 
@@ -196,15 +197,15 @@ const Employee = {
     if (!root) return;
     root.innerHTML = tasks.length ? tasks.map((task, index) => {
       return `
-        <tr data-task-row>
+        <tr data-task-row ${task.fromLinks ? 'data-from-links="1"' : ''}>
           <td>
             <div class="task-code-picker">
               <input name="taskCode" type="text" value="${U.esc(task.code || '')}" placeholder="e.g. ##business-hours" autocomplete="off" aria-label="Key code" aria-autocomplete="list">
               <div class="task-code-suggestions" role="listbox" hidden></div>
             </div>
           </td>
-          <td><span class="report-task-label" data-task-label></span></td>
-          <td class="num"><input name="taskQty" type="number" min="1" step="1" value="${U.esc(task.qty ?? 1)}" aria-label="Task quantity"></td>
+          <td><span class="report-task-label" data-task-label></span>${task.fromLinks ? `<span class="link-count-note">Counted from ${U.esc(task.qty)} link${Number(task.qty) === 1 ? '' : 's'} in your report</span>` : ''}</td>
+          <td class="num"><input name="taskQty" type="number" min="1" step="1" value="${U.esc(task.qty ?? 1)}" aria-label="Task quantity" ${task.fromLinks ? 'readonly title="Counted from the links under this code in your report. Add or remove links to change it."' : ''}></td>
           <td><button type="button" class="icon-btn icon-btn-sm" data-task-action="remove" data-task-index="${index}" aria-label="Remove task">×</button></td>
         </tr>`;
     }).join('') : '<tr><td colspan="4" class="empty">No key tasks added. Select Add task to start.</td></tr>';
@@ -274,17 +275,34 @@ const Employee = {
     document.querySelector('#report-task-rows [data-task-row]:last-child [name="taskCode"]').focus();
   },
 
-  mergeDetectedKeyCodes(text) {
+  /**
+   * Keeps the Key-task summary in step with the report text:
+   * codes with links get their quantity from the link count (locked);
+   * codes without links are added once and stay editable.
+   */
+  syncFromReport(text) {
+    const parsed = U.parseReport(text);
     const tasks = this.readTaskRows();
-    const existing = new Set(tasks.map((task) => task.code).filter(Boolean));
-    U.extractKeyCodes(text).forEach((task) => {
-      if (!existing.has(task.code)) {
-        tasks.push(task);
-        existing.add(task.code);
+    const byCode = (code) => tasks.find((task) => task.code.trim().toLowerCase() === code);
+    parsed.sections.forEach((sec) => {
+      const row = byCode(sec.code);
+      if (sec.fromLinks) {
+        if (row) { row.qty = sec.qty; row.fromLinks = true; } else tasks.push({ code: sec.code, qty: sec.qty, fromLinks: true });
+      } else if (!row) {
+        tasks.push({ code: sec.code, qty: sec.qty, fromLinks: false });
+      } else if (row.fromLinks) {
+        row.fromLinks = false; // links were removed: the number is editable again
       }
+    });
+    // A code whose links were deleted from the report entirely goes back to editable.
+    tasks.forEach((task) => {
+      if (task.fromLinks && !parsed.sections.some((sec) => sec.fromLinks && sec.code === task.code.trim().toLowerCase())) task.fromLinks = false;
     });
     this.renderTaskRows(tasks);
   },
+
+  // Kept for older callers: same as syncing from the report.
+  mergeDetectedKeyCodes(text) { this.syncFromReport(text); },
 
   collectTaskSummary() {
     const totals = new Map();
@@ -305,23 +323,27 @@ const Employee = {
       root.innerHTML = '<span class="muted">Upload or paste a report to detect key codes.</span>';
       return;
     }
-    const tasks = U.extractKeyCodes(text);
-    if (!tasks.length) {
-      root.innerHTML = '<span class="muted">No key codes found in this report.</span>';
+    const parsed = U.parseReport(text);
+    const unassignedNote = parsed.unassigned.length ? `
+      <p class="link-warning">${parsed.unassigned.length} link${parsed.unassigned.length === 1 ? ' is' : 's are'} above the first key code, so ${parsed.unassigned.length === 1 ? 'it isn\u2019t' : 'they aren\u2019t'} counted. Move ${parsed.unassigned.length === 1 ? 'it' : 'them'} under a code: <span class="link-list">${parsed.unassigned.slice(0, 3).map((l) => U.esc(l)).join(' · ')}${parsed.unassigned.length > 3 ? ' …' : ''}</span></p>` : '';
+    if (!parsed.sections.length) {
+      root.innerHTML = `<span class="muted">No key codes found in this report.</span>${unassignedNote}`;
       return;
     }
-    root.innerHTML = `${tasks.map((task) => {
-      const info = TASK_CODE_MAP[task.code];
-      const description = info
-        ? `${U.esc(info.label)} · ${info.referenceMinutes ? `${info.referenceMinutes} min reference` : 'Reference time not set'}`
-        : 'Not in the key-code reference';
+    root.innerHTML = `${parsed.sections.map((sec) => {
+      const info = TASK_CODE_MAP[sec.code];
+      const notes = [];
+      if (!info) notes.push('<b class="text-warn">Not in the key-code reference</b>');
+      else notes.push(`${U.esc(info.label)} · ${info.referenceMinutes ? `${info.referenceMinutes} pt${Number(info.referenceMinutes) === 1 ? '' : 's'} each` : 'Points not set'}`);
+      if (sec.fromLinks) notes.push(`<b>${sec.links.length} link${sec.links.length === 1 ? '' : 's'} counted</b>`);
+      if (sec.duplicates.length) notes.push(`<b class="text-warn">${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</b>`);
+      if (sec.mismatch) notes.push(`<b class="text-warn">x${sec.typed} typed, ${sec.links.length} link${sec.links.length === 1 ? '' : 's'} found: using ${sec.links.length}</b>`);
       return `
         <div class="detected-code-item">
-          ${UI.codeChip(task)}
-          <span>${description}</span>
+          ${UI.codeChip({ code: sec.code, qty: sec.qty })}
+          <span>${notes.join(' · ')}</span>
         </div>`;
-    }).join('')}
-      <button type="button" class="link detected-code-import" data-task-action="import-detected">Add detected codes to summary</button>`;
+    }).join('')}${unassignedNote}`;
   },
 
   captureDraft() {
@@ -410,8 +432,9 @@ const Employee = {
     const taskSummary = this.collectTaskSummary();
     if (!taskSummary) return this.formError('Enter a valid ##key-code and a whole quantity of 1 or more for each task.');
     const taskMap = new Map(taskSummary.map((task) => [task.code, task]));
-    U.extractKeyCodes(reportText).forEach((task) => {
-      if (!taskMap.has(task.code)) taskMap.set(task.code, task);
+    U.parseReport(reportText).sections.forEach((sec) => {
+      // Links decide the quantity; codes without links keep the number in the summary table.
+      if (sec.fromLinks || !taskMap.has(sec.code)) taskMap.set(sec.code, { code: sec.code, qty: sec.qty });
     });
 
     const unknown = [...taskMap.keys()].filter((code) => !TASK_CODE_MAP[code]);
@@ -468,7 +491,8 @@ const Employee = {
     f.end.value = r.endDate || r.startDate;
     f.hours.value = r.hours;
     f.notes.value = r.notes || '';
-    this.renderTaskRows(r.tasks && r.tasks.length ? r.tasks : U.extractKeyCodes(r.notes || ''));
+    this.renderTaskRows(r.tasks && r.tasks.length ? r.tasks.map((t) => ({ ...t })) : []);
+    this.syncFromReport(r.notes || '');
     this.renderDetectedKeyCodes(f.notes.value);
     this.syncSpan();
     document.getElementById('report-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -491,6 +515,7 @@ const Employee = {
         </div>
         <h4>Key task summary</h4>
         ${UI.reportTaskSummary(report.tasks)}
+        ${UI.reportLinks(report.notes)}
         <h4>Full report</h4>
         <p class="history-detail-text">${U.esc(report.notes || 'No report text was saved.')}</p>
       </div>`, { wide: true });
@@ -562,7 +587,7 @@ const Employee = {
         reader.onload = () => {
           const text = String(reader.result || '');
           document.getElementById('report-text').value = text;
-          this.mergeDetectedKeyCodes(text);
+          this.syncFromReport(text);
           this.renderDetectedKeyCodes(text);
           this.formError('');
           UI.toast(`Loaded ${file.name}`);
@@ -573,7 +598,12 @@ const Employee = {
     });
 
     el.addEventListener('input', (e) => {
-      if (e.target.id === 'report-text') this.renderDetectedKeyCodes(e.target.value);
+      if (e.target.id === 'report-text') {
+        this.renderDetectedKeyCodes(e.target.value);
+        clearTimeout(this.syncTimer);
+        const text = e.target.value;
+        this.syncTimer = setTimeout(() => this.syncFromReport(text), 350);
+      }
       if (e.target.name === 'taskCode') {
         const row = e.target.closest('[data-task-row]');
         this.updateTaskLabel(row);
