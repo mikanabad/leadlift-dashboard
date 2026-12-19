@@ -419,9 +419,14 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .owner-formula-note strong { color: var(--text); }
 .owner-points-input { width: 120px; text-align: right; }
 .owner-own-bonus { display: block; margin-top: 3px; color: var(--brand-2); font-size: 11px; font-weight: 700; white-space: nowrap; }
-.owner-settings-table form { display: grid; grid-template-columns: repeat(3, minmax(90px, 1fr)) auto; align-items: start; gap: 8px; }
-.owner-settings-table form .form-error { grid-column: 1 / -1; }
-.owner-settings-table td[colspan] { min-width: 420px; }
+.owner-settings-table { min-width: 860px; table-layout: fixed; }
+.owner-settings-table .c-emp { width: 30%; } .owner-settings-table .c-dept { width: 18%; }
+.owner-settings-table .c-num { width: 14%; } .owner-settings-table .c-save { width: 10%; }
+.owner-settings-table td { vertical-align: middle; }
+.owner-settings-table td.num input { width: 100%; text-align: right; padding: 9px 10px; }
+.owner-settings-table form { display: grid; gap: 6px; justify-items: end; }
+.owner-settings-table form .form-error { justify-self: stretch; font-size: 11.5px; padding: 6px 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .overview-visualizations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
 .overview-chart-card { min-width: 0; padding: 18px; }
 .overview-chart-head { margin-bottom: 18px; }
@@ -798,7 +803,6 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
   .team-overview-grid { grid-template-columns: 1fr; }
   .owner-team-form-grid, .owner-team-summary, .owner-team-people { grid-template-columns: 1fr; }
   .owner-members-field { grid-column: auto; }
-  .owner-settings-table td[colspan] { min-width: 380px; }
   .overview-visualizations { grid-template-columns: 1fr; }
   .overview-chart-card { padding: 14px; }
   .overview-day-chart { gap: 4px; }

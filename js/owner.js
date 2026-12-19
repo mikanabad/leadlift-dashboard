@@ -525,18 +525,26 @@ const Owner = {
 
   renderEmployeeSettings(employees) {
     if (!employees.length) return '<p class="empty">No employees available.</p>';
+    // One cell per column so every value sits under its heading. The inputs live in their own cells
+    // and join the row's form through the `form` attribute.
     return `<div class="table-wrap"><table class="table owner-table owner-settings-table">
-      <thead><tr><th>Employee</th><th>Department</th><th class="num">Target points/hour</th><th class="num">Hourly wage (${APP_CONFIG.currencySymbol || ''})</th><th class="num">Bonus %</th><th></th></tr></thead>
-      <tbody>${employees.map((employee) => `<tr>
-        <td><strong>${U.esc(employee.name)}</strong>${(() => { const st = this.statsFor(employee); return `<span class="owner-own-bonus">${Math.round(st.points)} pts · ${this.formatPercent(st.performance)} performance · Own bonus: ${this.formatMoney(st.ownBonus)}</span>`; })()}</td><td>${U.esc(employee.dept)}</td>
-        <td colspan="4"><form class="owner-employee-settings" data-user-id="${U.esc(employee.id)}" novalidate>
-          <input type="number" name="target" min="0.01" step="0.01" value="${Number(employee.targetPointsPerHour) || 60}" aria-label="Target points per hour for ${U.esc(employee.name)}">
-          <input type="number" name="wage" min="0" step="0.01" value="${Number(employee.hourlyWage) || 0}" aria-label="Hourly wage for ${U.esc(employee.name)}">
-          <input type="number" name="rate" min="0" max="100" step="0.1" value="${Number(employee.bonusRate) || 0}" aria-label="Bonus percentage for ${U.esc(employee.name)}">
+      <colgroup><col class="c-emp"><col class="c-dept"><col class="c-num"><col class="c-num"><col class="c-num"><col class="c-save"></colgroup>
+      <thead><tr><th>Employee</th><th>Department</th><th class="num">Target points/hour</th><th class="num">Hourly wage (${APP_CONFIG.currencySymbol || ''})</th><th class="num">Bonus %</th><th><span class="sr-only">Save</span></th></tr></thead>
+      <tbody>${employees.map((employee) => {
+        const st = this.statsFor(employee);
+        const formId = `emp-settings-${U.esc(employee.id)}`;
+        return `<tr>
+        <td><strong>${U.esc(employee.name)}</strong><span class="owner-own-bonus">${Math.round(st.points)} pts · ${this.formatPercent(st.performance)} performance · Own bonus: ${this.formatMoney(st.ownBonus)}</span></td>
+        <td>${U.esc(employee.dept)}</td>
+        <td class="num"><input form="${formId}" type="number" name="target" min="0.01" step="0.01" value="${Number(employee.targetPointsPerHour) || 60}" aria-label="Target points per hour for ${U.esc(employee.name)}"></td>
+        <td class="num"><input form="${formId}" type="number" name="wage" min="0" step="0.01" value="${Number(employee.hourlyWage) || 0}" aria-label="Hourly wage for ${U.esc(employee.name)}"></td>
+        <td class="num"><input form="${formId}" type="number" name="rate" min="0" max="100" step="0.1" value="${Number(employee.bonusRate) || 0}" aria-label="Bonus percentage for ${U.esc(employee.name)}"></td>
+        <td><form id="${formId}" class="owner-employee-settings" data-user-id="${U.esc(employee.id)}" novalidate>
           <button class="btn btn-ghost btn-sm" type="submit">Save</button>
           <p class="form-error" hidden></p>
         </form></td>
-      </tr>`).join('')}</tbody>
+      </tr>`;
+      }).join('')}</tbody>
     </table></div>`;
   },
 
@@ -687,13 +695,15 @@ const Owner = {
     const rate = Number(data.get('rate'));
     if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(wage) || wage < 0
       || !Number.isFinite(rate) || rate < 0 || rate > 100) {
-      return this.showFormError(form, 'Target must be above 0; wage and bonus must be between 0 and 100% as applicable.');
+      // Shown as a message so the table rows keep their height.
+      UI.toast('Not saved: target must be above 0, wage 0 or more, and bonus % between 0 and 100.', 'error');
+      return;
     }
     if (!Store.updateEmployeeBonusSettings(form.dataset.userId, {
       targetPointsPerHour: target,
       hourlyWage: wage,
       bonusRate: rate,
-    })) return this.showFormError(form, 'Could not save settings for this employee.');
+    })) { UI.toast('Could not save settings for this employee.', 'error'); return; }
     this.render();
     UI.toast('Employee bonus settings saved.');
   },
