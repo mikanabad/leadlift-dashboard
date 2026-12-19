@@ -76,7 +76,7 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
 
 **Employee screen**
 - Separate sidebar views for work overview, report submission, and report history
-- Total hours this week, a daily chart and their rank in the department
+- Total hours this week, a daily chart and their rank in their team
 - Report a **date range** (for example Dec 14–17) using the start and end calendars. Range hours are split evenly across the selected days.
 - Type a key code in the summary table and click a suggested match to fill its task name, then enter its quantity; codes detected in an uploaded report can be added to the table
 - Upload a text report or paste/type it directly into the report box; `##key-code` entries and quantities are detected, matched against the reference, and saved with the report
@@ -91,7 +91,8 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   performance, hours vs minimum, change from last week, personal best); weekly hours progress against the minimum
   (`minWeeklyHours` in `js/data.js`: at least 40h full-time and 20h part-time; anyone can go over, extra hours show as
   "+Xh" and all hours count toward bonuses); and celebrations (most improved, 3 weeks on target
-  in a row, top this week). Employees can switch between their team and their department. Wages and bonuses are
+  in a row, top this week). Employees see **only their own team** (an employee not in a team sees a note to ask their admin), and their
+  Overview shows a **Team rank** by performance within that team. Wages and bonuses are
   never shown. The Owner can hide teammates' names (they appear as "Teammate A, B…") under Departments & teams.
 - **Team board for Admin and Owner:** the same board for any team or a whole department (pick it under **Show**), with
   names always shown and **Everyone's weekly snapshot** (rank, hours and extra hours, change from last week,

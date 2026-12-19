@@ -37,9 +37,12 @@ const Employee = {
     const reps = Store.reportsInWeek(u.id, ws);
     const daysReported = reps.reduce((sum, r) => sum + Store.reportDays(r).length, 0);
     const todayISO = U.toISO(U.today());
-    const peers = Store.users().filter((p) => p.role === 'employee' && p.dept === u.dept)
-      .map((p) => ({ id: p.id, h: Store.weeklyHours(p.id, ws) }))
-      .sort((a, b) => b.h - a.h);
+    // Employees are ranked only within their own team, by performance % (fair for part-time and full-time).
+    const myTeam = Store.teamFor(u.id);
+    const peers = myTeam ? Store.users().filter((p) => p.role === 'employee'
+      && (p.id === myTeam.leaderId || (myTeam.memberIds || []).includes(p.id)))
+      .map((p) => { const st = Owner.statsFor(p, ws); return { id: p.id, h: st.hours, perf: st.hours > 0 ? st.rawPerformance : -1 }; })
+      .sort((a, b) => b.perf - a.perf || b.h - a.h) : [];
     const rank = peers.findIndex((p) => p.id === u.id) + 1;
 
     el.innerHTML = `
@@ -75,7 +78,7 @@ const Employee = {
           ${UI.kpi('Total hours this week', U.fmtHours(total), `${U.fmtHours(total / 7)} daily average`)}
           ${UI.kpi('Reports submitted', reps.length, 'this week')}
           ${UI.kpi('Days reported', daysReported, 'in this week')}
-          ${UI.kpi('Department rank', total > 0 ? `#${rank}<small> of ${peers.length}</small>` : '—', 'by hours this week')}
+          ${UI.kpi('Team rank', myTeam && total > 0 ? `#${rank}<small> of ${peers.length}</small>` : '—', myTeam ? `in ${U.esc(myTeam.name)}, by performance` : 'not in a team yet')}
         </div>
 
         <section class="card">
@@ -185,7 +188,7 @@ const Employee = {
 
   /* ---------- Team board ---------- */
   /**
-   * Team board. Employees see their own team/department with their snapshot.
+   * Team board. Employees see only their own team, with their snapshot.
    * Managers (Admin/Owner) pass { manager: true, team | dept, week, picker } to view any team,
    * with names always shown and a snapshot for every person.
    */
@@ -195,7 +198,14 @@ const Employee = {
     const ws = opts.week || this.week;
     const settings = manager ? { teamBoardNames: true } : Store.settings();
     const team = manager ? (opts.team || null) : Store.teamFor(u.id);
-    const scope = manager ? (team ? 'team' : 'department') : (this.boardScope === 'team' && team ? 'team' : 'department');
+    // Employees only see their own team. Admin/Owner can pick any team or a whole department.
+    const scope = manager ? (team ? 'team' : 'department') : 'team';
+    if (!manager && !team) {
+      return `<section id="team-board" class="dashboard-section">
+        <div class="page-head"><div><span class="eyebrow">Team board</span><h1>You're not in a team yet</h1>
+        <p class="muted">The Team board shows how your team is doing each week. Ask your admin to add you to a team, and it will appear here.</p></div></div>
+      </section>`;
+    }
     const people = Store.users().filter((p) => p.role === 'employee' && (scope === 'team'
       ? p.id === team.leaderId || (team.memberIds || []).includes(p.id)
       : p.dept === u.dept));
@@ -264,10 +274,7 @@ const Employee = {
           </div>
           ${UI.weekPicker(ws)}
         </div>
-        ${manager ? (opts.picker || '') : `<div class="bonus-tabs" role="tablist" aria-label="Compare with">
-          ${team ? `<a class="bonus-tab ${scope === 'team' ? 'active' : ''}" href="#team-board" data-board-scope="team">My team · ${U.esc(team.name)}</a>` : ''}
-          <a class="bonus-tab ${scope === 'department' ? 'active' : ''}" href="#team-board" data-board-scope="department">My department · ${U.esc(u.dept)}</a>
-        </div>`}
+        ${manager ? (opts.picker || '') : ''}
 
         <div class="kpi-grid board-kpis">
           ${UI.kpi(scope === 'team' ? 'Team members' : 'People', rows.length, `${active.length} reported this week`)}
