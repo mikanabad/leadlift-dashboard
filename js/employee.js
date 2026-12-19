@@ -14,6 +14,7 @@ const Employee = {
   draft: null,
   historyMonth: '',
   referenceQuery: '',
+  boardScope: 'team', // 'team' | 'department'
 
   mount(user) {
     this.user = user;
@@ -47,6 +48,7 @@ const Employee = {
         { page: 'overview', href: '#employee-overview', icon: '⌂', label: 'Overview' },
         { page: 'submit-report', href: '#report-card', icon: '＋', label: 'Submit report' },
         { page: 'view-report', href: '#report-history', icon: '▤', label: 'View report' },
+        ...(Store.settings().teamBoard ? [{ page: 'team-board', href: '#team-board', icon: '★', label: 'Team board' }] : []),
       ], this.page)}
       <div class="dashboard-main">
       ${UI.topbar(u)}
@@ -155,6 +157,8 @@ const Employee = {
           </div>
         </section>
 
+        ${this.page === 'team-board' && Store.settings().teamBoard ? this.teamBoard() : ''}
+
         <section class="card dashboard-section" id="report-history" ${this.page !== 'view-report' ? 'hidden' : ''}>
           <div class="card-head">
             <div><h2>View report history</h2><p class="muted">Choose a month, then open a report. Multi-day reports stay grouped as one date range.</p></div>
@@ -177,6 +181,180 @@ const Employee = {
     this.syncSpan();
     this.renderReference();
     this.renderHistory();
+  },
+
+  /* ---------- Team board ---------- */
+  /**
+   * Team board. Employees see their own team/department with their snapshot.
+   * Managers (Admin/Owner) pass { manager: true, team | dept, week, picker } to view any team,
+   * with names always shown and a snapshot for every person.
+   */
+  teamBoard(opts = {}) {
+    const manager = !!opts.manager;
+    const u = manager ? { id: '__manager__', name: '', dept: opts.dept || (opts.team && opts.team.department) } : this.user;
+    const ws = opts.week || this.week;
+    const settings = manager ? { teamBoardNames: true } : Store.settings();
+    const team = manager ? (opts.team || null) : Store.teamFor(u.id);
+    const scope = manager ? (team ? 'team' : 'department') : (this.boardScope === 'team' && team ? 'team' : 'department');
+    const people = Store.users().filter((p) => p.role === 'employee' && (scope === 'team'
+      ? p.id === team.leaderId || (team.memberIds || []).includes(p.id)
+      : p.dept === u.dept));
+    const weeks = [0, 1, 2, 3, 4, 5, 6].map((n) => U.addDays(ws, -7 * n));
+    const close = APP_CONFIG.closeToTarget;
+    const isCurrent = U.isCurrentWeek(ws);
+
+    const rows = people.map((p) => {
+      const history = weeks.map((w) => Owner.statsFor(p, w));
+      const [now, prev] = history;
+      const emp = Store.employment(p);
+      return {
+        user: p,
+        me: p.id === u.id,
+        perf: now.rawPerformance,
+        hours: now.hours,
+        points: now.points,
+        prevPerf: prev.rawPerformance,
+        prevHours: prev.hours,
+        best: Math.max(0, ...history.slice(1).filter((h) => h.hours > 0).map((h) => h.rawPerformance)),
+        hadHistory: history.slice(1).some((h) => h.hours > 0),
+        consistent: history.slice(0, 3).every((h) => h.hours > 0 && h.rawPerformance >= 1),
+        isTrainee: emp.isTrainee,
+        traineeDay: emp.day,
+        minHours: APP_CONFIG.minWeeklyHours[emp.type === 'part-time' ? 'part-time' : 'full-time'],
+        isLeader: team && p.id === team.leaderId,
+      };
+    });
+    const status = (r) => (r.hours <= 0 ? 'none' : r.perf >= 1 ? 'on' : r.perf >= close ? 'close' : 'below');
+    const pct = (v) => `${Math.round(v * 100)}%`;
+
+    // Names: real names, or "Teammate A, B…" when the Owner hides them (you always see yourself).
+    const byPerf = rows.slice().sort((a, b) => a.perf - b.perf || a.hours - b.hours);
+    let letter = 0;
+    byPerf.forEach((r) => {
+      r.label = r.me ? 'You' : settings.teamBoardNames ? r.user.name.split(' ')[0] : `Teammate ${String.fromCharCode(65 + letter++)}`;
+      r.fullName = r.me ? `${u.name} (you)` : settings.teamBoardNames ? r.user.name : r.label;
+    });
+
+    const active = rows.filter((r) => r.hours > 0);
+    const teamHours = active.reduce((s, r) => s + r.hours, 0);
+    const teamPoints = active.reduce((s, r) => s + r.points, 0);
+    const avgPerf = teamHours ? active.reduce((s, r) => s + r.perf * r.hours, 0) / teamHours : 0;
+    const meeting = active.filter((r) => r.perf >= 1).length;
+    const me = rows.find((r) => r.me);
+    const ranked = rows.slice().sort((a, b) => b.perf - a.perf);
+    const myRank = ranked.indexOf(me) + 1;
+    const delta = me && me.prevHours > 0 && me.hours > 0 ? me.perf - me.prevPerf : null;
+    const personalBest = me && me.hours > 0 && me.hadHistory && me.perf > me.best;
+    const hoursLeft = me ? Math.max(0, me.minHours - me.hours) : 0;
+
+    // Needs a visible gain: at least 1 percentage point after rounding.
+    const improved = active.filter((r) => r.prevHours > 0 && Math.round(r.perf * 100) > Math.round(r.prevPerf * 100))
+      .sort((a, b) => (b.perf - b.prevPerf) - (a.perf - a.prevPerf))[0];
+    const consistent = rows.filter((r) => r.consistent);
+    const scale = Math.max(1.2, ...rows.map((r) => r.perf)) * 1.08;
+    const scopeName = scope === 'team' ? team.name : u.dept;
+
+    return `
+      <section id="${opts.id || 'team-board'}" class="dashboard-section">
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">Team board${manager && team ? ` · ${U.esc(team.department)}` : ''}</span>
+            <h1>${U.esc(scopeName)}</h1>
+            <p class="muted">${manager ? 'The same board employees see, for any team or department, with every person\u2019s weekly snapshot.' : `See how the ${scope === 'team' ? 'team' : 'department'} is doing this week, celebrate improvements and learn from each other. Wages and bonuses are never shown here.`}</p>
+          </div>
+          ${UI.weekPicker(ws)}
+        </div>
+        ${manager ? (opts.picker || '') : `<div class="bonus-tabs" role="tablist" aria-label="Compare with">
+          ${team ? `<a class="bonus-tab ${scope === 'team' ? 'active' : ''}" href="#team-board" data-board-scope="team">My team · ${U.esc(team.name)}</a>` : ''}
+          <a class="bonus-tab ${scope === 'department' ? 'active' : ''}" href="#team-board" data-board-scope="department">My department · ${U.esc(u.dept)}</a>
+        </div>`}
+
+        <div class="kpi-grid board-kpis">
+          ${UI.kpi(scope === 'team' ? 'Team members' : 'People', rows.length, `${active.length} reported this week`)}
+          ${UI.kpi('Points earned', Math.round(teamPoints).toLocaleString('en-US'), 'together this week')}
+          ${UI.kpi('Hours logged', U.fmtHours(teamHours), 'together this week')}
+          ${UI.kpi('Average performance', pct(avgPerf), 'weighted by hours')}
+          ${UI.kpi('Meeting target', `${meeting}/${rows.length}`, 'at 100% or more')}
+        </div>
+
+        <div class="board-grid">
+          <section class="card">
+            <div class="card-head">
+              <div><h2>Performance, lowest to highest</h2><p class="muted">Points per hour compared with each person's target. The dashed line is the 100% target.</p></div>
+              <div class="board-legend"><span class="lg lg-below">Below ${pct(close)}</span><span class="lg lg-close">${pct(close)}–99%</span><span class="lg lg-on">On target</span></div>
+            </div>
+            <div class="board-chart" style="--t:${(1 / scale).toFixed(4)}">
+              <div class="board-target"><span>Target 100%</span></div>
+              ${byPerf.map((r) => `
+                <div class="board-col ${r.me ? 'is-me' : ''}">
+                  <div class="board-track">
+                    <div class="board-bar st-${status(r)}" style="height:${r.hours > 0 ? Math.max(2, (r.perf / scale) * 100) : 0}%"></div>
+                    <span class="board-val" style="bottom:calc(${r.hours > 0 ? Math.max(2, (r.perf / scale) * 100) : 0}% + 6px)">${r.hours > 0 ? pct(r.perf) : '—'}</span>
+                  </div>
+                  <span class="board-name" title="${U.esc(r.fullName)}">${U.esc(r.label)}</span>
+                  ${r.isTrainee ? '<span class="emp-tag emp-tag-trainee">Trainee</span>' : r.isLeader ? '<span class="emp-tag">Lead</span>' : '<span class="board-tag-space"></span>'}
+                </div>`).join('')}
+            </div>
+          </section>
+
+          ${manager ? `<section class="card board-snapshot">
+            <div class="card-head"><div><h2>Everyone's weekly snapshot</h2><p class="muted">${U.fmtWeek(ws)} · click a name for their reports</p></div></div>
+            <ul class="people-snap">
+              ${ranked.map((r, i) => {
+                const d = r.prevHours > 0 && r.hours > 0 ? r.perf - r.prevPerf : null;
+                const st = status(r);
+                return `<li>
+                  <span class="ps-rank">${r.hours > 0 ? `#${i + 1}` : '—'}</span>
+                  <div class="ps-main">
+                    <button type="button" class="link" data-emp="${U.esc(r.user.id)}">${U.esc(r.user.name)}</button>
+                    <span class="ps-sub">${U.fmtHours(r.hours)} / ${r.minHours}h${r.hours > r.minHours ? ` <b class="extra">+${U.fmtHours(r.hours - r.minHours)}</b>` : ''}${r.isTrainee ? ' · Trainee' : r.isLeader ? ' · Lead' : ''}</span>
+                  </div>
+                  <span class="ps-delta ${d == null ? '' : d >= 0 ? 'up' : 'down'}">${d == null ? '—' : `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))}%`}</span>
+                  <span class="chip-st st-${st}">${r.hours > 0 ? pct(r.perf) : 'No reports'}</span>
+                </li>`;
+              }).join('')}
+            </ul>
+          </section>` : `<section class="card board-snapshot">
+            <div class="card-head"><div><h2>My weekly snapshot</h2><p class="muted">${U.fmtWeek(ws)}</p></div></div>
+            ${me ? `
+            <div class="snap-grid">
+              <div><span>Rank</span><b>${me.hours > 0 ? `#${myRank}` : '—'}<small> of ${rows.length}</small></b></div>
+              <div><span>Performance</span><b>${me.hours > 0 ? pct(me.perf) : '—'}</b></div>
+              <div><span>Hours (min. ${me.minHours}h)</span><b>${U.fmtHours(me.hours)}<small> / ${me.minHours}h</small></b></div>
+              <div><span>vs last week</span><b class="${delta == null ? '' : delta >= 0 ? 'up' : 'down'}">${delta == null ? '—' : `${delta >= 0 ? '+' : '−'}${Math.abs(Math.round(delta * 100))} pts`}</b></div>
+            </div>
+            <div class="snap-chips">
+              ${me.hours > 0 ? `<span class="chip-st st-${status(me)}">${status(me) === 'on' ? 'On target' : status(me) === 'close' ? 'Close to target' : 'Below target'}</span>` : '<span class="chip-st st-none">No reports yet this week</span>'}
+              ${hoursLeft > 0 ? `<span class="chip-st st-warn">${isCurrent ? `${U.fmtHours(hoursLeft)} to go` : `${U.fmtHours(hoursLeft)} short`}</span>` : `<span class="chip-st st-on">Minimum met${me.hours > me.minHours ? ` · +${U.fmtHours(me.hours - me.minHours)} extra` : ''}</span>`}
+              ${personalBest ? '<span class="chip-st st-best">New personal best</span>' : ''}
+              ${me.isTrainee ? `<span class="chip-st st-warn">Trainee · day ${me.traineeDay} of ${APP_CONFIG.traineeDays}</span>` : ''}
+            </div>` : '<p class="empty">You are not in this group.</p>'}
+          </section>`}
+        </div>
+
+        <div class="board-grid">
+          <section class="card">
+            <div class="card-head"><div><h2>Weekly hours progress</h2><p class="muted">Minimum weekly hours: ${APP_CONFIG.minWeeklyHours['full-time']}h full-time, ${APP_CONFIG.minWeeklyHours['part-time']}h part-time. Going over is welcome, and every extra hour counts toward bonuses.</p></div></div>
+            <ul class="hours-list">
+              ${rows.slice().sort((a, b) => a.hours / a.minHours - b.hours / b.minHours).map((r) => `
+                <li class="${r.me ? 'is-me' : ''}">
+                  <span class="hl-name">${U.esc(r.label)}</span>
+                  <div class="hl-track"><div class="${r.hours >= r.minHours ? 'met' : ''}" style="width:${Math.min(100, (r.hours / r.minHours) * 100)}%"></div></div>
+                  <span class="hl-val">${U.fmtHours(r.hours)} / ${r.minHours}h${r.hours > r.minHours ? ` <b class="extra">+${U.fmtHours(r.hours - r.minHours)}</b>` : ''}</span>
+                </li>`).join('')}
+            </ul>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><div><h2>Celebrations</h2><p class="muted">Progress worth noticing this week.</p></div></div>
+            <ul class="celebrations">
+              <li><span class="cel-icon">↗</span><div><b>Most improved</b><span>${improved ? `${U.esc(improved.fullName)}: ${pct(improved.prevPerf)} → ${pct(improved.perf)}` : 'No week-on-week gains yet'}</span></div></li>
+              <li><span class="cel-icon">★</span><div><b>Consistent performers</b><span>${consistent.length ? `${consistent.map((r) => U.esc(r.fullName)).join(', ')}: on target 3 weeks in a row` : 'No one has 3 weeks on target in a row yet'}</span></div></li>
+              <li><span class="cel-icon">◎</span><div><b>Top this week</b><span>${ranked[0] && ranked[0].hours > 0 ? `${U.esc(ranked[0].fullName)}: ${pct(ranked[0].perf)}` : 'No reports yet'}</span></div></li>
+            </ul>
+          </section>
+        </div>
+      </section>`;
   },
 
   /* ---------- Form helpers ---------- */
@@ -524,6 +702,13 @@ const Employee = {
   /* ---------- Events (delegated, bound once) ---------- */
   bind(el) {
     el.addEventListener('click', (e) => {
+      const scopeBtn = e.target.closest('[data-board-scope]');
+      if (scopeBtn) {
+        e.preventDefault();
+        this.boardScope = scopeBtn.dataset.boardScope;
+        this.render();
+        return;
+      }
       const t = e.target.closest('[data-week],[data-action],[data-task-action],#cancel-edit,[data-nav]');
       if (!t) return;
 

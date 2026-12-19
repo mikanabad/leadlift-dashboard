@@ -24,10 +24,11 @@ const Owner = {
     return Store.users().filter((user) => user.role === 'employee');
   },
 
-  statsFor(user) {
+  /** Hours, points and performance for one employee in one Sunday–Saturday week (default: the selected week). */
+  statsFor(user, week = this.week || U.weekStart(U.today())) {
     const taskPoints = new Map(Store.taskCodes().map((task) => [task.code, Number(task.points) || 0]));
-    const weekStart = U.toISO(this.week);
-    const weekEnd = U.toISO(U.addDays(this.week, 6));
+    const weekStart = U.toISO(week);
+    const weekEnd = U.toISO(U.addDays(week, 6));
     let hours = 0;
     let points = 0;
     Store.reports().filter((report) => report.userId === user.id).forEach((report) => {
@@ -161,6 +162,7 @@ const Owner = {
         { page: 'employees', href: '#owner-employees', icon: '♙', label: 'All employees' },
         { page: 'organization', href: '#owner-organization', icon: '♧', label: 'Departments & teams' },
         { page: 'team-performance', href: '#owner-team-performance', icon: '◫', label: 'Team performance' },
+        { page: 'team-board', href: '#owner-team-board', icon: '★', label: 'Team board' },
         { page: 'bonus', href: '#owner-bonus', icon: '％', label: 'Bonus',
           subTitle: 'Bonus by department · this week',
           children: bonusMenu.map((m) => ({
@@ -229,7 +231,9 @@ const Owner = {
           </div>
         </section>
 
-        ${this.organizationSection(departments, employees, stats, { sectionId: 'owner-organization', hidden: this.page !== 'organization', showPerformance: true })}
+        ${this.organizationSection(departments, employees, stats, { sectionId: 'owner-organization', hidden: this.page !== 'organization', showPerformance: true, showBoardSettings: true })}
+
+        ${this.page === 'team-board' ? this.boardPage(departments) : ''}
 
         <section id="owner-team-performance" class="dashboard-section" ${this.page !== 'team-performance' ? 'hidden' : ''}>
           <div class="page-head">
@@ -292,8 +296,27 @@ const Owner = {
       </div>`;
   },
 
+  boardKey: '',
+
+  /** Team board for managers: pick any team or department. Shared by the Owner and Admin screens. */
+  boardPage(departments, week = this.week, id = 'owner-team-board') {
+    const teams = this.staffedTeams(this.allTeamStats()).map((st) => st.team);
+    const options = [
+      ...teams.map((t) => ({ key: `team:${t.id}`, label: `${t.department} · ${t.name}` })),
+      ...departments.map((d) => ({ key: `dept:${d}`, label: `${d} · whole department` })),
+    ];
+    if (!options.some((o) => o.key === this.boardKey)) this.boardKey = options[0] ? options[0].key : '';
+    const [kind, ...rest] = this.boardKey.split(':');
+    const value = rest.join(':');
+    const team = kind === 'team' ? teams.find((t) => t.id === value) : null;
+    const picker = `<label class="field board-picker"><span>Show</span><select id="manager-board-select">
+      ${options.map((o) => `<option value="${U.esc(o.key)}" ${o.key === this.boardKey ? 'selected' : ''}>${U.esc(o.label)}</option>`).join('')}
+    </select></label>`;
+    return Employee.teamBoard({ manager: true, team, dept: kind === 'dept' ? value : null, week, picker, id });
+  },
+
   /** Departments & teams page. Shared by the Owner and Admin screens. */
-  organizationSection(departments, employees, stats, { sectionId, hidden, showPerformance }) {
+  organizationSection(departments, employees, stats, { sectionId, hidden, showPerformance, showBoardSettings = false }) {
     const editingName = this.editingTeamId ? (Store.teams().find((t) => t.id === this.editingTeamId)?.name || 'team') : '';
     return `
         <section id="${sectionId}" class="dashboard-section org-section" ${hidden ? 'hidden' : ''}>
@@ -314,6 +337,16 @@ const Owner = {
               ${this.renderTeamForm(departments, employees)}
             </section>
           </div>
+          ${showBoardSettings ? (() => {
+            const st = Store.settings();
+            return `<section class="card">
+            <div class="card-head"><div><h2>Employee team board</h2><p class="muted">A page where employees compare weekly performance and hours with their team. Wages and bonuses are never shown there.</p></div></div>
+            <form id="owner-board-settings" class="board-settings">
+              <label class="check"><input type="checkbox" name="teamBoard" ${st.teamBoard ? 'checked' : ''}> <span><b>Show the Team board to employees</b><small>Adds "Team board" to every employee's sidebar.</small></span></label>
+              <label class="check"><input type="checkbox" name="teamBoardNames" ${st.teamBoardNames ? 'checked' : ''} ${st.teamBoard ? '' : 'disabled'}> <span><b>Show teammates' names</b><small>When off, others appear as "Teammate A, B…". Everyone still sees themselves.</small></span></label>
+            </form>
+          </section>`;
+          })() : ''}
           <section class="card">
             <div class="card-head"><div><h2>Current teams</h2><p class="muted">Teams are grouped by department. New departments appear here when added.</p></div></div>
             ${this.renderTeamDirectory(stats, showPerformance)}
@@ -583,6 +616,13 @@ const Owner = {
     el.addEventListener('change', (event) => {
       if (event.target.id === 'owner-team-department') this.refreshTeamOptions();
       if (event.target.id === 'owner-team-leader') this.refreshTeamName();
+      if (event.target.id === 'manager-board-select') { this.boardKey = event.target.value; this.render(); }
+      if (event.target.closest('#owner-board-settings')) {
+        const form = event.target.closest('#owner-board-settings');
+        Store.saveSettings({ teamBoard: form.teamBoard.checked, teamBoardNames: form.teamBoardNames.checked });
+        this.render();
+        UI.toast(form.teamBoard.checked ? 'Team board settings saved.' : 'Team board hidden from employees.');
+      }
       if (event.target.id === 'owner-team-select') {
         this.selectedTeamId = event.target.value;
         this.render();

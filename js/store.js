@@ -16,6 +16,7 @@ const Store = (() => {
     taskCodes: 'll_task_codes',
     departments: 'll_departments',
     teams: 'll_teams',
+    settings: 'll_settings',
   };
 
   // Falls back to memory if localStorage is blocked (some previews / private modes).
@@ -325,6 +326,14 @@ const Store = (() => {
     saveUsers(list);
     return true;
   }
+
+  /* ---------- Settings (set by the Owner) ---------- */
+  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true };
+  const settings = () => ({ ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) });
+  const saveSettings = (patch) => write(KEYS.settings, { ...settings(), ...patch });
+
+  /** The team an employee leads or belongs to, if any. */
+  const teamFor = (userId) => teams().find((team) => team.leaderId === userId || (team.memberIds || []).includes(userId)) || null;
 
   /* ---------- Session ---------- */
   const getSession = () => read(KEYS.session, null);
@@ -662,7 +671,7 @@ const Store = (() => {
     taskCodes, saveTaskCode, saveTaskPoints,
     estimateTaskMinutes,
     dailyHours, weeklyHours, reportsInWeek, taskTotals,
-    employment, traineeEndDate,
+    employment, traineeEndDate, settings, saveSettings, teamFor,
     init, resetDemo,
   };
 })();

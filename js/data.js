@@ -22,6 +22,10 @@ const APP_CONFIG = {
     { id: 'trainee', label: 'Trainee' },
   ],
   traineeDays: 14,
+  // Team board: MINIMUM weekly hours by employment type (trainees use full-time). Going over is allowed and counts toward bonuses.
+  minWeeklyHours: { 'full-time': 40, 'part-time': 20 },
+  // Team board colours: at/above 100% = on target, from 90% = close, below = under target.
+  closeToTarget: 0.9,
 };
 
 /* Default task codes used to seed the editable reference. */
@@ -106,6 +110,36 @@ const TASK_CODES = [
   { category: 'Website Update', code: '##footer-motion-effect', label: 'Update Footer Motion Effect' },
 
   { category: 'Website Update Task', code: '##website-update', label: 'Update Website' },
+
+  /* Added Dec 20, 2026: Google & Reputation Management tasks. Points not set yet: the Owner sets them on the Bonus page. */
+  { category: 'Google Reviews', code: '##google-reviews-nl-gmb', label: 'Google Reviews for NL GMB' },
+  { category: 'Google Reviews', code: '##google-reviews-be-gmb', label: 'Google Reviews for BE GMB' },
+  { category: 'Google Reviews', code: '##google-reviews-de-gmb', label: 'Google Reviews for DE GMB' },
+  { category: 'Google Reviews', code: '##google-reviews-lu-gmb', label: 'Google Reviews for LU GMB' },
+  { category: 'Other Sites Reviews', code: '##othersites-reviews-nl-gmb', label: 'Othersites Reviews for NL GMB' },
+  { category: 'Other Sites Reviews', code: '##othersites-reviews-be-gmb', label: 'Othersites Reviews for BE GMB' },
+  { category: 'Other Sites Reviews', code: '##othersites-reviews-de-gmb', label: 'Othersites Reviews for DE GMB' },
+  { category: 'Other Sites Reviews', code: '##othersites-reviews-lu-gmb', label: 'Othersites Reviews for LU GMB' },
+  { category: 'GM Rounds', code: '##gm-round-1-2', label: 'GM- Round 1&2 First Log-in, Google docs, calendar and alert, Sign-up 3 sites' },
+  { category: 'GM Rounds', code: '##gm-round-3-gmb-sheet', label: 'GM- Round 3 Checking, Transferring of Account\'s info to GMB sheet' },
+  { category: 'GM Rounds', code: '##gm-round-3-reviewer-sheet', label: 'GM- Round 3 Checking, Transferring of Account\'s info to REVIEWER\'S sheet' },
+  { category: 'GM Rounds', code: '##gm-round-4', label: 'GM- Round 4 Checking, Sign-up ChatGPT, Canva and Amazon' },
+  { category: 'GM Rounds', code: '##gm-round-5', label: 'GM- Round 5 Checking, Sign-up FB, LinkedIn and TikTok' },
+  { category: 'GM Rounds', code: '##gm-round-6', label: 'GM- Round 6 Checking, Generate Photo to Gemini and Upload to Drive' },
+  { category: 'Google Review Set-up (NL)', code: '##nl-review-setup-harvest-gmb', label: 'NL Google review Set-up, harvest GMB' },
+  { category: 'Google Review Set-up (NL)', code: '##nl-review-setup-search-keywords', label: 'NL Google review Set-up, add search keywords' },
+  { category: 'Google Review Set-up (NL)', code: '##nl-accounts-setup-scripts', label: 'NL Google accounts Set-up, scripts added' },
+  { category: 'Google Review Set-up (NL)', code: '##nl-review-setup-match-city', label: 'NL Google review Set-up, match reviewer\'s to GMB\'s city' },
+  { category: 'Google Review Set-up (BE)', code: '##be-review-setup-harvest-gmb', label: 'BE Google review Set-up, harvest GMB' },
+  { category: 'Google Review Set-up (BE)', code: '##be-review-setup-search-keywords', label: 'BE Google review Set-up, add search keywords' },
+  { category: 'Google Review Set-up (BE)', code: '##be-accounts-setup-scripts', label: 'BE Google accounts Set-up, scripts added' },
+  { category: 'Google Review Set-up (BE)', code: '##be-review-setup-match-city', label: 'BE Google review Set-up, match reviewer\'s to GMB\'s city' },
+  { category: 'Calls & Phone', code: '##voip-task', label: 'VOIP Task' },
+  { category: 'Calls & Phone', code: '##retell-task', label: 'Retell Task' },
+  { category: 'Calls & Phone', code: '##call-forwarding', label: 'Call Forwarding' },
+  { category: 'GMB Support', code: '##replacement-blocked-gmails', label: 'Replacement Blocked Gmails for GMB' },
+  { category: 'GMB Support', code: '##gmb-owner-review', label: 'GMB Owner\'s Review' },
+  { category: 'Marketplace', code: '##facebook-marketplace', label: 'Facebook Marketplace Task' },
 ];
 
 /* Per-task reference estimates from the supplied production table. */

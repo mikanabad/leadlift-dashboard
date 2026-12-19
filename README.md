@@ -86,6 +86,16 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   count once and are flagged; a typed `x40` that doesn't match the links shows a warning and the link count is used;
   links above the first code aren't counted and are listed so they can be moved. Codes without links work as before
   (`##gmb-map x3`). Admins, the Owner and the employee see the links grouped by code, as clickable proof, in each report.
+- **Team board** (can be turned off by the Owner): the team's weekly performance as bars from lowest to highest, with
+  a dashed 100% target line and colours for below 90% / 90–99% / on target; the employee's own snapshot (rank,
+  performance, hours vs minimum, change from last week, personal best); weekly hours progress against the minimum
+  (`minWeeklyHours` in `js/data.js`: at least 40h full-time and 20h part-time; anyone can go over, extra hours show as
+  "+Xh" and all hours count toward bonuses); and celebrations (most improved, 3 weeks on target
+  in a row, top this week). Employees can switch between their team and their department. Wages and bonuses are
+  never shown. The Owner can hide teammates' names (they appear as "Teammate A, B…") under Departments & teams.
+- **Team board for Admin and Owner:** the same board for any team or a whole department (pick it under **Show**), with
+  names always shown and **Everyone's weekly snapshot** (rank, hours and extra hours, change from last week,
+  performance %). Click a name to open that person's reports.
 - Codes that aren't in the key-code reference are blocked, with a message saying which ones
 - If the tasks add up to more standard time than the hours entered, the employee must confirm before submitting
 - Existing reports with detected `##key-code` entries are backfilled on app startup so they appear in the admin report table

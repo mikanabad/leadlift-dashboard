@@ -51,6 +51,7 @@ const Admin = {
         { page: 'overview', href: '#admin-overview', icon: '⌂', label: 'Overview' },
         { page: 'employees', href: '#admin-employees', icon: '♙', label: 'All employees' },
         { page: 'organization', href: '#admin-organization', icon: '♧', label: 'Departments & teams' },
+        { page: 'team-board', href: '#admin-team-board', icon: '★', label: 'Team board' },
         ...departmentPages.map((department) => ({
           page: department.page, href: `#${department.section}`, icon: '◫', label: department.dept,
         })),
@@ -141,6 +142,7 @@ const Admin = {
         </section>
 
         ${this.page === 'organization' ? this.organizationPage() : ''}
+        ${this.page === 'team-board' ? Owner.boardPage(departments, this.week, 'admin-team-board') : ''}
 
         ${departmentPages.map((department) => `
           <section class="dashboard-section" id="${department.section}" ${this.page !== department.page ? 'hidden' : ''}>
@@ -610,6 +612,7 @@ const Admin = {
 
     el.addEventListener('change', (e) => {
       if (e.target.id === 'owner-team-department') Owner.refreshTeamOptions();
+      if (e.target.id === 'manager-board-select') { Owner.boardKey = e.target.value; this.render(); }
       if (e.target.id === 'owner-team-leader') Owner.refreshTeamName();
       if (e.target.id === 'f-dept') { this.filters.dept = e.target.value; this.renderTable(); }
       if (e.target.id === 'f-emp') { this.filters.emp = e.target.value; this.renderTable(); }
