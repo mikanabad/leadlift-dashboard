@@ -48,10 +48,10 @@ const Employee = {
     el.innerHTML = `
       <div class="dashboard-shell">
       ${UI.sidebar(u, [
-        { page: 'overview', href: '#employee-overview', icon: '⌂', label: 'Overview' },
-        { page: 'submit-report', href: '#report-card', icon: '＋', label: 'Submit report' },
-        { page: 'view-report', href: '#report-history', icon: '▤', label: 'View report' },
-        ...(Store.settings().teamBoard ? [{ page: 'team-board', href: '#team-board', icon: '★', label: 'Team board' }] : []),
+        { page: 'overview', href: '#employee-overview', icon: '⌂', label: 'Overview', short: 'Home' },
+        { page: 'submit-report', href: '#report-card', icon: '＋', label: 'Submit report', short: 'Report' },
+        { page: 'view-report', href: '#report-history', icon: '▤', label: 'View report', short: 'History' },
+        ...(Store.settings().teamBoard ? [{ page: 'team-board', href: '#team-board', icon: '★', label: 'Team board', short: 'Team' }] : []),
       ], this.page)}
       <div class="dashboard-main">
       ${UI.topbar(u)}
@@ -291,7 +291,7 @@ const Employee = {
               <div class="board-legend"><span class="lg lg-below">Below ${pct(close)}</span><span class="lg lg-close">${pct(close)}–99%</span><span class="lg lg-on">On target</span></div>
             </div>
             <div class="board-chart" style="--t:${(1 / scale).toFixed(4)}">
-              <div class="board-target"><span>Target 100%</span></div>
+              <div class="board-target"><span><span class="tl-word">Target </span>100%</span></div>
               ${byPerf.map((r) => `
                 <div class="board-col ${r.me ? 'is-me' : ''}">
                   <div class="board-track">

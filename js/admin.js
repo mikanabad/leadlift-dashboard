@@ -48,14 +48,14 @@ const Admin = {
     el.innerHTML = `
       <div class="dashboard-shell">
       ${UI.sidebar(this.user, [
-        { page: 'overview', href: '#admin-overview', icon: '⌂', label: 'Overview' },
-        { page: 'employees', href: '#admin-employees', icon: '♙', label: 'All employees' },
-        { page: 'organization', href: '#admin-organization', icon: '♧', label: 'Departments & teams' },
-        { page: 'team-board', href: '#admin-team-board', icon: '★', label: 'Team board' },
+        { page: 'overview', href: '#admin-overview', icon: '⌂', label: 'Overview', short: 'Home' },
+        { page: 'employees', href: '#admin-employees', icon: '♙', label: 'All employees', short: 'People' },
+        { page: 'organization', href: '#admin-organization', icon: '♧', label: 'Departments & teams', short: 'Teams' },
+        { page: 'team-board', href: '#admin-team-board', icon: '★', label: 'Team board', short: 'Board' },
         ...departmentPages.map((department) => ({
           page: department.page, href: `#${department.section}`, icon: '◫', label: department.dept,
         })),
-        { page: 'key-codes', href: '#admin-key-codes', icon: '⌘', label: 'Key codes' },
+        { page: 'key-codes', href: '#admin-key-codes', icon: '⌘', label: 'Key codes', short: 'Codes' },
       ], this.page)}
       <div class="dashboard-main">
       ${UI.topbar(this.user)}

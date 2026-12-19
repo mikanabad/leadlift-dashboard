@@ -89,6 +89,14 @@ const UI = {
       </header>`;
   },
 
+  /** Short label for the phone tab bar, e.g. "Citation Team" → "Citation". */
+  shortNavLabel(label) {
+    const text = String(label).replace(/\s+Team$/i, '').trim();
+    if (text.length <= 10) return text;
+    // Initials, keeping an "&": "Google & Reputation Management" → "G&RM".
+    return text.split(/\s+/).map((w) => (w === '&' ? '&' : /^[A-Za-z]/.test(w) ? w[0].toUpperCase() : '')).join('');
+  },
+
   sidebar(user, items, activePage = 'overview') {
     const roleLabel = user.role === 'owner' ? 'Owner' : user.role === 'admin' ? 'Administrator' : user.dept;
     return `
@@ -102,7 +110,8 @@ const UI = {
             const link = `
             <a class="sidebar-link ${item.page === activePage ? 'active' : ''}" href="${item.href}" data-nav data-page="${item.page}" ${item.page === activePage ? 'aria-current="page"' : ''}>
               <span class="sidebar-icon" aria-hidden="true">${item.icon}</span>
-              <span>${item.label}</span>
+              <span class="sidebar-label">${item.label}</span>
+              <span class="sidebar-short" aria-hidden="true">${U.esc(item.short || UI.shortNavLabel(item.label))}</span>
               ${item.children ? '<span class="sidebar-caret" aria-hidden="true">›</span>' : ''}
             </a>`;
             if (!item.children) return link;

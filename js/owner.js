@@ -158,11 +158,11 @@ const Owner = {
     el.innerHTML = `
       <div class="dashboard-shell">
       ${UI.sidebar(this.user, [
-        { page: 'overview', href: '#owner-overview', icon: '⌂', label: 'Overview' },
-        { page: 'employees', href: '#owner-employees', icon: '♙', label: 'All employees' },
-        { page: 'organization', href: '#owner-organization', icon: '♧', label: 'Departments & teams' },
-        { page: 'team-performance', href: '#owner-team-performance', icon: '◫', label: 'Team performance' },
-        { page: 'team-board', href: '#owner-team-board', icon: '★', label: 'Team board' },
+        { page: 'overview', href: '#owner-overview', icon: '⌂', label: 'Overview', short: 'Home' },
+        { page: 'employees', href: '#owner-employees', icon: '♙', label: 'All employees', short: 'People' },
+        { page: 'organization', href: '#owner-organization', icon: '♧', label: 'Departments & teams', short: 'Teams' },
+        { page: 'team-performance', href: '#owner-team-performance', icon: '◫', label: 'Team performance', short: 'Results' },
+        { page: 'team-board', href: '#owner-team-board', icon: '★', label: 'Team board', short: 'Board' },
         { page: 'bonus', href: '#owner-bonus', icon: '％', label: 'Bonus',
           subTitle: 'Bonus by department · this week',
           children: bonusMenu.map((m) => ({

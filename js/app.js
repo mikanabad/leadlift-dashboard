@@ -98,5 +98,16 @@ document.addEventListener('DOMContentLoaded', () => {
     input.value = '';
     if (file) App.updateProfilePhoto(file);
   });
+  // Phones: the menu is a bottom tab bar that can scroll sideways, so keep the open page's tab in view.
+  const revealActiveTab = () => {
+    const nav = document.querySelector('.sidebar-nav');
+    const active = nav && nav.querySelector('.sidebar-link.active');
+    if (!active || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+  };
+  ['admin-view', 'employee-view', 'owner-view'].forEach((id) => {
+    new MutationObserver(() => requestAnimationFrame(revealActiveTab))
+      .observe(document.getElementById(id), { childList: true });
+  });
   App.route();
 });
