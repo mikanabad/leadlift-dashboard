@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leadlift Media Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- ============ LOGIN / SIGN UP ============ -->
+  <section id="auth-view" class="view">
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <img class="auth-brand-logo" src="assets/leadlift-logo.png" alt="Leadlift Media logo">
+        <p class="company-quote">“Performance-driven lead generation, built to scale”</p>
+        <h1>Your work matters.<br><span class="accent">Keep moving forward.</span></h1>
+        <p class="muted">Every report is a record of your progress. Log your hours, share what you accomplished, and keep building great work together.</p>
+        <ul class="feature-list">
+          <li><span>★</span> Your effort deserves to be seen</li>
+          <li><span>✓</span> Small steps add up</li>
+          <li><span>↗</span> Your work helps the team grow</li>
+        </ul>
+      </div>
+
+      <div class="auth-card">
+        <div class="tabs">
+          <button type="button" data-tab="login" class="active">Log in</button>
+          <button type="button" data-tab="signup">Sign up</button>
+        </div>
+
+        <!-- Login -->
+        <form id="login-form" class="auth-form" novalidate>
+          <div class="seg seg-full">
+            <label><input type="radio" name="role" value="employee" checked><span>Employee</span></label>
+            <label><input type="radio" name="role" value="admin"><span>Admin</span></label>
+            <label><input type="radio" name="role" value="owner"><span>Owner</span></label>
+          </div>
+          <label class="field"><span>Email</span><input type="email" name="email" placeholder="you@leadlift.com" required autocomplete="email"></label>
+          <label class="field"><span>Password</span><input type="password" name="password" placeholder="••••••••" required autocomplete="current-password"></label>
+          <p class="form-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Log in</button>
+        </form>
+
+        <!-- Sign up -->
+        <form id="signup-form" class="auth-form" novalidate hidden>
+          <div class="seg seg-full">
+            <label><input type="radio" name="role" value="employee" checked><span>Employee</span></label>
+            <label><input type="radio" name="role" value="admin"><span>Admin</span></label>
+          </div>
+          <label class="field"><span>Full name</span><input type="text" name="name" placeholder="Juan Dela Cruz" required autocomplete="name"></label>
+          <label class="field"><span>Email</span><input type="email" name="email" placeholder="you@leadlift.com" required autocomplete="email"></label>
+          <div class="form-row form-row-2">
+            <label class="field"><span>Password</span><input type="password" name="password" placeholder="Min. 6 characters" required autocomplete="new-password"></label>
+            <label class="field"><span>Confirm</span><input type="password" name="confirm" placeholder="Repeat password" required autocomplete="new-password"></label>
+          </div>
+          <label class="field" id="field-dept"><span>Department</span><select name="dept" id="signup-dept"></select></label>
+          <label class="field" id="field-start-date"><span>Start date at company</span><input type="date" name="startDate" id="signup-start-date" required></label>
+          <label class="field" id="field-admin-code" hidden><span>Admin access code</span><input type="text" name="adminCode" placeholder="Ask your manager for the code"></label>
+          <p class="form-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Create account</button>
+        </form>
+
+        <!-- Demo accounts (remove this block for production) -->
+        <div class="demo-box">
+          <span class="eyebrow">Demo accounts · click to fill</span>
+          <div class="demo-grid">
+            <button type="button" data-demo="swen@leadlift.com|swen123|owner"><b>Sir Swen · Owner</b><span>Owner dashboard</span></button>
+            <button type="button" data-demo="admin@leadlift.com|admin123|admin"><b>Admin</b><span>admin@leadlift.com</span></button>
+            <button type="button" data-demo="maria@leadlift.com|demo123|employee"><b>Maria Santos</b><span>On-page</span></button>
+            <button type="button" data-demo="john@leadlift.com|demo123|employee"><b>John Reyes</b><span>On-page</span></button>
+            <button type="button" data-demo="sofia@leadlift.com|demo123|employee"><b>Sofia Reyes</b><span>On-page</span></button>
+            <button type="button" data-demo="angela@leadlift.com|demo123|employee"><b>Angela Cruz</b><span>Citation</span></button>
+            <button type="button" data-demo="mark@leadlift.com|demo123|employee"><b>Mark Dela Rosa</b><span>Citation</span></button>
+            <button type="button" data-demo="paolo@leadlift.com|demo123|employee"><b>Paolo Garcia</b><span>Citation</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARDS (rendered by JS) ============ -->
+  <section id="admin-view" class="view" hidden></section>
+  <section id="employee-view" class="view" hidden></section>
+  <section id="owner-view" class="view" hidden></section>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <!-- Load order matters: config → helpers → data → UI → screens → app -->
+  <script src="js/data.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/employee.js"></script>
+  <script src="js/owner.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
