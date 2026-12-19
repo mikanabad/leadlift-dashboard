@@ -5,8 +5,12 @@
 const App = {
   route() {
     ['auth-view', 'admin-view', 'employee-view', 'owner-view'].forEach((id) => {
-      document.getElementById(id).hidden = true;
+      const view = document.getElementById(id);
+      view.hidden = true;
+      // Empty the dashboard screens so a hidden one can't clash with the visible one's form ids.
+      if (id !== 'auth-view') view.innerHTML = '';
     });
+    Owner.editingTeamId = '';
     UI.closeModal();
     window.scrollTo(0, 0);
 

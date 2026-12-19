@@ -8,7 +8,7 @@ const APP_CONFIG = {
   companyName: 'Leadlift Media',
   // Anyone signing up as an Admin must enter this code.
   adminSignupCode: 'LEADLIFT-ADMIN',
-  departments: ['On-page Team', 'Citation Team'],
+  departments: ['On-page Team', 'Citation Team', 'Google & Reputation Management'],
   maxHoursPerDay: 24,
   // Highest performance that counts toward bonuses (1 = 100%). Stops inflated task counts from raising pay.
   performanceCap: 1,
@@ -178,5 +178,11 @@ const DEMO_CODE_POOLS = {
     '##iformative', '##mixcloud', '##quora', '##linkedin', '##socials-add-update', '##google-site',
     '##gmail-gologin', '##new-gmb-created', '##gmb-claimed-with-new-gmail', '##gmb-verified-live',
     '##gbp-photo-post', '##like-reviews', '##gmb-review-replied', '##business-hours', '##pictory-video',
+  ],
+  'Google & Reputation Management': [
+    '##gbp-create-pending', '##gbp-cover-photo', '##gbp-description', '##gbp-logo', '##gbp-photo-post',
+    '##gbp-suspension-appeal', '##like-reviews', '##gmb-review-replied', '##service-entries-added',
+    '##secondary-categories-added', '##products-added', '##service-areas-added', '##booking-link-added',
+    '##gmb-verified-live', '##gmail-appeal',
   ],
 };

@@ -194,29 +194,7 @@ const Owner = {
           </div>
         </section>
 
-        <section id="owner-organization" class="dashboard-section" ${this.page !== 'organization' ? 'hidden' : ''}>
-          <div class="page-head">
-            <div><span class="eyebrow">Organization</span><h1>Departments & teams</h1><p class="muted">Create departments, then assign each team's leader and members.</p></div>
-          </div>
-          <div class="owner-management-grid">
-            <section class="card">
-              <div class="card-head"><div><h2>Add department</h2><p class="muted">New departments are shared with employee signup and admin/owner views.</p></div></div>
-              <form id="owner-department-form" novalidate>
-                <label class="field"><span>Department name</span><input name="department" maxlength="60" placeholder="Review Management" required></label>
-                <p class="form-error" hidden></p>
-                <div class="form-actions"><button class="btn btn-primary" type="submit">Add department</button></div>
-              </form>
-            </section>
-            <section class="card">
-              <div class="card-head"><div><h2>${this.editingTeamId ? `Edit ${U.esc(Store.teams().find((t) => t.id === this.editingTeamId)?.name || 'team')}` : 'Create team'}</h2><p class="muted">${this.editingTeamId ? 'Change the leader or members, then select Save team.' : 'Each team needs one leader and at least one member.'}</p></div></div>
-              ${this.renderTeamForm(departments, employees)}
-            </section>
-          </div>
-          <section class="card">
-            <div class="card-head"><div><h2>Current teams</h2><p class="muted">Teams are grouped by department. New departments appear here when added.</p></div></div>
-            ${this.renderTeamDirectory(stats)}
-          </section>
-        </section>
+        ${this.organizationSection(departments, employees, stats, { sectionId: 'owner-organization', hidden: this.page !== 'organization', showPerformance: true })}
 
         <section id="owner-team-performance" class="dashboard-section" ${this.page !== 'team-performance' ? 'hidden' : ''}>
           <div class="page-head">
@@ -267,6 +245,45 @@ const Owner = {
       </main>
       </div>
       </div>`;
+  },
+
+  /** Departments & teams page. Shared by the Owner and Admin screens. */
+  organizationSection(departments, employees, stats, { sectionId, hidden, showPerformance }) {
+    const editingName = this.editingTeamId ? (Store.teams().find((t) => t.id === this.editingTeamId)?.name || 'team') : '';
+    return `
+        <section id="${sectionId}" class="dashboard-section org-section" ${hidden ? 'hidden' : ''}>
+          <div class="page-head">
+            <div><span class="eyebrow">Organization</span><h1>Departments & teams</h1><p class="muted">Create departments, then assign each team's leader and members.</p></div>
+          </div>
+          <div class="owner-management-grid">
+            <section class="card">
+              <div class="card-head"><div><h2>Add department</h2><p class="muted">New departments are shared with employee signup and admin/owner views.</p></div></div>
+              <form id="owner-department-form" novalidate>
+                <label class="field"><span>Department name</span><input name="department" maxlength="60" placeholder="Review Management" required></label>
+                <p class="form-error" hidden></p>
+                <div class="form-actions"><button class="btn btn-primary" type="submit">Add department</button></div>
+              </form>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>${editingName ? `Edit ${U.esc(editingName)}` : 'Create team'}</h2><p class="muted">${editingName ? 'Change the leader or members, then select Save team.' : 'Each team needs one leader and at least one member.'}</p></div></div>
+              ${this.renderTeamForm(departments, employees)}
+            </section>
+          </div>
+          <section class="card">
+            <div class="card-head"><div><h2>Current teams</h2><p class="muted">Teams are grouped by department. New departments appear here when added.</p></div></div>
+            ${this.renderTeamDirectory(stats, showPerformance)}
+          </section>
+        </section>`;
+  },
+
+  /** After the edit button: scroll to the team form and highlight it. */
+  focusTeamForm() {
+    const formCard = document.getElementById('owner-team-form')?.closest('.card');
+    if (!formCard) return;
+    formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formCard.classList.add('is-editing');
+    setTimeout(() => formCard.classList.remove('is-editing'), 1600);
+    document.getElementById('owner-team-leader')?.focus({ preventScroll: true });
   },
 
   /** Teams with no leader and no members have nothing to rank. */
@@ -337,7 +354,7 @@ const Owner = {
       <option value="${U.esc(employee.id)}" ${employee.id === selectedId ? 'selected' : ''}>${U.esc(employee.name)}</option>`).join('')}`;
   },
 
-  renderTeamDirectory(teamStats) {
+  renderTeamDirectory(teamStats, showPerformance = true) {
     const departments = Store.departments();
     if (!departments.length) return '<p class="empty">No departments yet. Add a department to organize teams.</p>';
     return departments.map((department) => {
@@ -354,7 +371,7 @@ const Owner = {
             <p><strong>Members:</strong> ${stat.members.length ? stat.members.map((member) => U.esc(member.user.name)).join(', ') : '<span class="muted">None assigned</span>'}</p>
             <div class="owner-team-card-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-action="edit-team" data-team-id="${U.esc(stat.team.id)}" title="Change this team's leader or members">Edit leader & members</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="view-team" data-team-id="${U.esc(stat.team.id)}" title="Open this team's weekly performance">View performance</button>
+              ${showPerformance ? `<button type="button" class="btn btn-ghost btn-sm" data-action="view-team" data-team-id="${U.esc(stat.team.id)}" title="Open this team's weekly performance">View performance</button>` : ''}
             </div>
           </article>`).join('')}</div>` : '<p class="empty">No teams yet. Add employees to this department, then create its teams.</p>'}
       </section>`;
@@ -499,14 +516,7 @@ const Owner = {
         this.editingTeamId = teamId;
         this.page = 'organization';
         this.render();
-        // The form sits at the top of the page: take the owner there and highlight it.
-        const formCard = document.getElementById('owner-team-form')?.closest('.card');
-        if (formCard) {
-          formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          formCard.classList.add('is-editing');
-          setTimeout(() => formCard.classList.remove('is-editing'), 1600);
-          document.getElementById('owner-team-leader')?.focus({ preventScroll: true });
-        }
+        this.focusTeamForm();
       } else if (action.dataset.action === 'cancel-team-edit') {
         this.editingTeamId = '';
         this.render();
@@ -544,15 +554,15 @@ const Owner = {
     });
   },
 
-  addDepartment(form) {
+  addDepartment(form, rerender = () => this.render()) {
     const name = new FormData(form).get('department').trim();
     if (!name) return this.showFormError(form, 'Enter a department name.');
     if (!Store.addDepartment(name)) return this.showFormError(form, 'That department already exists.');
-    this.render();
+    rerender();
     UI.toast(`${name} department added.`);
   },
 
-  saveTeam(form) {
+  saveTeam(form, rerender = () => this.render()) {
     const data = new FormData(form);
     const memberSelect = form.querySelector('[name="memberIds"]');
     const memberIds = [...memberSelect.selectedOptions].map((option) => option.value);
@@ -566,7 +576,7 @@ const Owner = {
     if (!saved) return this.showFormError(form, 'Choose a team leader and at least one member from the selected department.');
     this.editingTeamId = '';
     this.selectedTeamId = saved.id;
-    this.render();
+    rerender();
     UI.toast('Team saved.');
   },
 

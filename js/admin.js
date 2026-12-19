@@ -50,6 +50,7 @@ const Admin = {
       ${UI.sidebar(this.user, [
         { page: 'overview', href: '#admin-overview', icon: '⌂', label: 'Overview' },
         { page: 'employees', href: '#admin-employees', icon: '♙', label: 'All employees' },
+        { page: 'organization', href: '#admin-organization', icon: '♧', label: 'Departments & teams' },
         ...departmentPages.map((department) => ({
           page: department.page, href: `#${department.section}`, icon: '◫', label: department.dept,
         })),
@@ -139,6 +140,8 @@ const Admin = {
           </div>
         </section>
 
+        ${this.page === 'organization' ? this.organizationPage() : ''}
+
         ${departmentPages.map((department) => `
           <section class="dashboard-section" id="${department.section}" ${this.page !== department.page ? 'hidden' : ''}>
             ${this.deptPanel(department.dept, rows.filter((r) => r.user.dept === department.dept))}
@@ -158,6 +161,15 @@ const Admin = {
 
     this.renderTable();
     this.renderTaskCodes();
+  },
+
+  /** Departments & teams: the same page and rules as the Owner's (see Owner.organizationSection). */
+  organizationPage() {
+    Owner.week = Owner.week || this.week;
+    const employees = this.employees();
+    return Owner.organizationSection(Store.departments(), employees, Owner.allTeamStats(), {
+      sectionId: 'admin-organization', hidden: false, showPerformance: false,
+    });
   },
 
   teamOverview(dept, rows, department) {
@@ -549,6 +561,19 @@ const Admin = {
   bind(el) {
     el.addEventListener('click', (e) => {
       const t = e.target.closest('[data-week],[data-emp],[data-action],[data-nav],[data-edit-task-code],.team-overview-card');
+      if (t && t.dataset.action === 'edit-team') {
+        Owner.editingTeamId = t.dataset.teamId;
+        this.page = 'organization';
+        this.render();
+        Owner.focusTeamForm();
+        return;
+      }
+      if (t && t.dataset.action === 'cancel-team-edit') {
+        Owner.editingTeamId = '';
+        this.render();
+        document.querySelector('#admin-organization .owner-team-directory')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
       if (!t) return;
       if (t.hasAttribute('data-nav') || t.classList.contains('team-overview-card')) {
         e.preventDefault();
@@ -583,8 +608,14 @@ const Admin = {
     });
 
     el.addEventListener('change', (e) => {
+      if (e.target.id === 'owner-team-department') Owner.refreshTeamOptions();
+      if (e.target.id === 'owner-team-leader') Owner.refreshTeamName();
       if (e.target.id === 'f-dept') { this.filters.dept = e.target.value; this.renderTable(); }
       if (e.target.id === 'f-emp') { this.filters.emp = e.target.value; this.renderTable(); }
+    });
+    el.addEventListener('submit', (e) => {
+      if (e.target.id === 'owner-department-form') { e.preventDefault(); Owner.addDepartment(e.target, () => this.render()); }
+      if (e.target.id === 'owner-team-form') { e.preventDefault(); Owner.saveTeam(e.target, () => this.render()); }
     });
     el.addEventListener('input', (e) => {
       if (e.target.id === 'f-q') { this.filters.q = e.target.value; this.renderTable(); }

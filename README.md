@@ -1,6 +1,6 @@
 # Leadlift Media Dashboard
 
-White-and-charcoal hours dashboard with deep-teal accents matching the Leadlift logo for the **On-page Team** and **Citation Team**.
+White-and-charcoal hours dashboard with deep-teal accents matching the Leadlift logo for the **On-page Team**, **Citation Team** and **Google & Reputation Management**.
 It's plain HTML, CSS and JavaScript, so there's nothing to install.
 
 ## Run it in VS Code
@@ -25,6 +25,8 @@ Other ways to run it:
 | Employee | angela@leadlift.com | demo123 | Citation Team |
 | Employee | mark@leadlift.com | demo123 | Citation Team |
 | Employee | paolo@leadlift.com | demo123 | Citation Team |
+| Employee | carla@leadlift.com | demo123 | Google & Reputation Management |
+| Employee | rafael@leadlift.com | demo123 | Google & Reputation Management |
 
 To sign up as an **Admin**, you need the access code `LEADLIFT-ADMIN` (change it in `js/data.js`).
 Employees pick their department and company start date when they sign up.
@@ -34,8 +36,8 @@ set key-code reference times and employee bonus settings, and compare weekly tea
 New departments appear in employee signup. Team performance and bonuses use the selected
 Sunday–Saturday week. Amounts are shown in dollars; every employee starts at **$3/hour**
 (`defaultHourlyWage` in `js/data.js`), and wages the owner changes on the Bonus page are kept.
-The demo has one staffed team per department (Team Santos and Team Cruz) and six employee
-accounts. Demo reports use realistic workloads, so performance lands around 70–100%.
+The demo has one staffed team per department (Team Santos, Team Cruz and Team Mendoza) and eight
+employee accounts. Demo reports use realistic workloads, so performance lands around 70–100%.
 
 Key-code rates and reference minutes come from the supplied production table. The employee
 report form estimates standard task time from key-code quantities and highlights when that
@@ -56,11 +58,12 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
 ## Features
 
 **Boss screen**
-- Separate sidebar views for team overview, employee directory, On-page, Citation, and key codes
+- Separate sidebar views for team overview, employee directory, departments & teams, each department, and key codes
 - The employee with the most hours in each department for the week (Sunday – Saturday)
 - A leaderboard for each department, plus team totals and employee activity
 - Always-visible overview charts: daily hours with an average line, department hours per member, employee ranking with a "Low hours" flag, and key-code usage with task names
 - Click any employee to see their daily hours, task breakdown and report history; click a date or its **View report** button to see the key-task summary before the full report text
+- **Departments & teams** page (same as the Owner's): add departments, create teams, and set each team's leader and members
 - Add or edit employee key codes with reference times
 - A compact table of all reports, searchable by employee and key code, plus **Export CSV**; long report text is opened from the employee's dated report history
 - Week navigation to look at past weeks

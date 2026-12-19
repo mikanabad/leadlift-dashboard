@@ -93,6 +93,8 @@ const Store = (() => {
       { id: 'u_angela', name: 'Angela Cruz', email: 'angela@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2020-06-15', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
       { id: 'u_mark', name: 'Mark Dela Rosa', email: 'mark@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2023-08-21', base: 7.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
       { id: 'u_paolo', name: 'Paolo Garcia', email: 'paolo@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2022-04-04', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
+      { id: 'u_carla', name: 'Carla Mendoza', email: 'carla@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2021-09-06', base: 7.25, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
+      { id: 'u_rafael', name: 'Rafael Bautista', email: 'rafael@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2024-02-19', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 },
     ];
   }
 
@@ -192,7 +194,8 @@ const Store = (() => {
     return departments().flatMap((department, departmentIndex) => {
       const members = employeeList.filter((user) => user.dept === department);
       const preferredLeaderId = department === 'On-page Team' ? 'u_maria'
-        : department === 'Citation Team' ? 'u_angela' : '';
+        : department === 'Citation Team' ? 'u_angela'
+          : department === 'Google & Reputation Management' ? 'u_carla' : '';
       const leader = members.find((user) => user.id === preferredLeaderId) || members[0];
       if (!leader) return [];
       return Array.from({ length: 1 }, (_, index) => ({
@@ -214,12 +217,23 @@ const Store = (() => {
 
   function initializeOrganization() {
     if (ls.get(KEYS.departments) == null) write(KEYS.departments, APP_CONFIG.departments.slice());
+    // Built-in departments added in later versions appear in browsers that already have saved data.
+    const missingDepartments = APP_CONFIG.departments.filter((d) => !departments().includes(d));
+    if (missingDepartments.length) write(KEYS.departments, [...departments(), ...missingDepartments]);
     const storedTeams = ls.get(KEYS.teams);
     if (storedTeams == null || isLegacyDemoTeams(teams())) write(KEYS.teams, createDemoTeams());
     // Remove leftover empty placeholder teams ("Team 2" … "Team 5") from older demo data.
     const cleaned = teams().filter((team) => !(String(team.id).startsWith('demo-team-')
       && !team.leaderId && !(team.memberIds || []).length));
     if (cleaned.length !== teams().length) write(KEYS.teams, cleaned);
+    // A built-in department with demo employees but no team yet gets its demo team.
+    if (ls.get(KEYS.teams) != null) {
+      const existing = teams();
+      const fresh = createDemoTeams().filter((team) => APP_CONFIG.departments.includes(team.department)
+        && !existing.some((item) => item.department === team.department)
+        && !existing.some((item) => item.id === team.id));
+      if (fresh.length) write(KEYS.teams, [...existing, ...fresh]);
+    }
     migrateTeamNames();
   }
 
