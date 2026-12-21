@@ -998,9 +998,10 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 @media (max-width: 560px) { .report-summary-table.with-points { min-width: 560px; } }
 .link-times { margin-left: 6px; color: var(--brand-3); font-size: 12px; }
 
-.task-code-text { display: block; font-size: 13px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; white-space: normal; background: none; padding: 0; }
+.task-code-text { display: block; font-size: 13px; font-weight: 400; color: var(--key-code-color); overflow-wrap: anywhere; white-space: normal; background: none; padding: 0; }
 @media (max-width: 560px) {
   .report-task-table th:first-child { width: 42%; }
   .report-task-table th:nth-child(3) { width: 78px; }
   .report-task-table th, .report-task-table td { padding-left: 8px; padding-right: 8px; }
 }
+.link-count-note.text-warn { color: #9a5c00; }
