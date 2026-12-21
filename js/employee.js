@@ -138,7 +138,7 @@ const Employee = {
                 </label>
                 <div class="detected-code-section">
                   <strong>Key codes found in report</strong>
-                  <p class="muted">Put each key code on its own line and paste its links under it. Every link counts as 1 until the next code. The summary table fills in automatically.</p>
+                  <p class="muted">Put each key code on its own line and paste its links under it. Every link counts as 1 until the next code; to count one link more than once, add the number after it, like <code>https://g.page/r/abc - 10</code>. The summary table fills in automatically.</p>
                   <div id="detected-key-codes" class="detected-key-codes" aria-live="polite"></div>
                 </div>
               </div>
@@ -375,6 +375,7 @@ const Employee = {
       code: row.querySelector('[name="taskCode"]').value,
       qty: row.querySelector('[name="taskQty"]').value,
       fromLinks: row.dataset.fromLinks === '1',
+      links: Number(row.dataset.links) || 0,
     }));
   },
 
@@ -383,15 +384,15 @@ const Employee = {
     if (!root) return;
     root.innerHTML = tasks.length ? tasks.map((task, index) => {
       return `
-        <tr data-task-row ${task.fromLinks ? 'data-from-links="1"' : ''}>
+        <tr data-task-row ${task.fromLinks ? `data-from-links="1" data-links="${Number(task.links) || ''}"` : ''}>
           <td>
             <div class="task-code-picker">
               <input name="taskCode" type="text" value="${U.esc(task.code || '')}" placeholder="e.g. ##business-hours" autocomplete="off" aria-label="Key code" aria-autocomplete="list">
               <div class="task-code-suggestions" role="listbox" hidden></div>
             </div>
           </td>
-          <td><span class="report-task-label" data-task-label></span>${task.fromLinks ? `<span class="link-count-note">Counted from ${U.esc(task.qty)} link${Number(task.qty) === 1 ? '' : 's'} in your report</span>` : ''}</td>
-          <td class="num"><input name="taskQty" type="number" min="1" step="1" value="${U.esc(task.qty ?? 1)}" aria-label="Task quantity" ${task.fromLinks ? 'readonly title="Counted from the links under this code in your report. Add or remove links to change it."' : ''}></td>
+          <td><span class="report-task-label" data-task-label></span>${task.fromLinks ? (() => { const n = Number(task.links) || Number(task.qty); return `<span class="link-count-note">${n === Number(task.qty) ? `Counted from ${n} link${n === 1 ? '' : 's'}` : `${U.esc(task.qty)} counted from ${n} link${n === 1 ? '' : 's'}`} in your report</span>`; })() : ''}</td>
+          <td class="num"><input name="taskQty" type="number" min="1" step="1" value="${U.esc(task.qty ?? 1)}" aria-label="Task quantity" ${task.fromLinks ? 'readonly title="Counted from the links under this code in your report. Add or remove links, or change the number after a link, to change it."' : ''}></td>
           <td><button type="button" class="icon-btn icon-btn-sm" data-task-action="remove" data-task-index="${index}" aria-label="Remove task">×</button></td>
         </tr>`;
     }).join('') : '<tr><td colspan="4" class="empty">No key tasks added. Select Add task to start.</td></tr>';
@@ -502,7 +503,7 @@ const Employee = {
     parsed.sections.forEach((sec) => {
       const row = byCode(sec.code);
       if (sec.fromLinks) {
-        if (row) { row.qty = sec.qty; row.fromLinks = true; } else tasks.push({ code: sec.code, qty: sec.qty, fromLinks: true });
+        if (row) { row.qty = sec.qty; row.fromLinks = true; row.links = sec.links.length; } else tasks.push({ code: sec.code, qty: sec.qty, fromLinks: true, links: sec.links.length });
       } else if (!row) {
         tasks.push({ code: sec.code, qty: sec.qty, fromLinks: false });
       } else if (row.fromLinks) {
@@ -552,9 +553,9 @@ const Employee = {
       else if (!this.canUseCode(sec.code)) notes.push(`<b class="text-warn">${U.esc(info.department)} code, not your department's</b>`);
       else if (!Store.settings().showPointsToEmployees) notes.push(U.esc(info.label));
       else notes.push(`${U.esc(info.label)} · ${Number(info.points) > 0 ? `${Number(info.points)} pt${Number(info.points) === 1 ? '' : 's'} each` : 'Points not set yet'}`);
-      if (sec.fromLinks) notes.push(`<b>${sec.links.length} link${sec.links.length === 1 ? '' : 's'} counted</b>`);
+      if (sec.fromLinks) notes.push(`<b>${sec.linkTotal === sec.links.length ? `${sec.links.length} link${sec.links.length === 1 ? '' : 's'} counted` : `${sec.linkTotal} counted from ${sec.links.length} link${sec.links.length === 1 ? '' : 's'}`}</b>`);
       if (sec.duplicates.length) notes.push(`<b class="text-warn">${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</b>`);
-      if (sec.mismatch) notes.push(`<b class="text-warn">x${sec.typed} typed, ${sec.links.length} link${sec.links.length === 1 ? '' : 's'} found: using ${sec.links.length}</b>`);
+      if (sec.mismatch) notes.push(`<b class="text-warn">${sec.typed} typed on the code line, ${sec.linkTotal} counted from the links: using ${sec.linkTotal}</b>`);
       return `
         <div class="detected-code-item">
           ${UI.codeChip({ code: sec.code, qty: sec.qty })}

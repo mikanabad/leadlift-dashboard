@@ -113,12 +113,16 @@ const U = {
    * Reads a report top to bottom.
    * - A `##key-code` line opens a section; every link after it belongs to that code
    *   until the next code (blank lines and notes don't end a section).
-   * - Each unique link = 1. Repeats are flagged and not counted.
-   * - Quantity: unique links if there are any; otherwise a typed `x40`; otherwise 1 per mention.
+   * - Each unique link = 1, or the number written after it: `link - 10`, `link x10` or `link : 10` = 10
+   *   (a space must come before the - x or :, so a link ending in `-10` is not read as a number).
+   *   Repeats are flagged and not counted.
+   * - Quantity: the links' total if there are any; otherwise a typed `x40` or `- 40`; otherwise 1 per mention.
    * - Links above the first code are returned as `unassigned` and not counted.
    */
   parseReport(text) {
-    const tokenRe = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×)\s*(\d+)\b)?|\b((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
+    const tokenRe = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×|\s[-–:])\s*(\d+)\b)?|\b((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
+    // A number after a link on the same line: " - 10", " x10", " × 10", " : 10".
+    const countRe = /^\s+(?:[-–:]|x|×)\s*(\d+)\b/i;
     const sections = new Map();
     const unassigned = [];
     let current = null;
@@ -128,7 +132,7 @@ const U = {
       while ((m = tokenRe.exec(line)) !== null) {
         if (m[2]) {
           const code = `##${m[2].toLowerCase()}`;
-          if (!sections.has(code)) sections.set(code, { code, mentions: 0, typed: null, links: [], duplicates: [], seen: new Set() });
+          if (!sections.has(code)) sections.set(code, { code, mentions: 0, typed: null, links: [], counts: [], duplicates: [], seen: new Set() });
           current = sections.get(code);
           current.mentions += 1;
           if (m[3]) current.typed = (current.typed || 0) + Number(m[3]);
@@ -136,15 +140,21 @@ const U = {
           const link = m[4].replace(/[.,;:!?)\]}]+$/, '');
           if (!current) { unassigned.push(link); continue; }
           const key = U.normalizeLink(link);
+          const count = countRe.exec(line.slice(m.index + m[0].length));
           if (current.seen.has(key)) current.duplicates.push(link);
-          else { current.seen.add(key); current.links.push(link); }
+          else {
+            current.seen.add(key);
+            current.links.push(link);
+            current.counts.push(count ? Math.max(1, Number(count[1])) : 1);
+          }
         }
       }
     });
     const list = [...sections.values()].map(({ seen, ...sec }) => {
       const fromLinks = sec.links.length > 0;
-      const qty = fromLinks ? sec.links.length : (sec.typed || sec.mentions);
-      return { ...sec, qty, fromLinks, mismatch: fromLinks && sec.typed != null && sec.typed !== sec.links.length };
+      const linkTotal = sec.counts.reduce((sum, n) => sum + n, 0);
+      const qty = fromLinks ? linkTotal : (sec.typed || sec.mentions);
+      return { ...sec, qty, linkTotal, fromLinks, mismatch: fromLinks && sec.typed != null && sec.typed !== linkTotal };
     });
     return { sections: list, tasks: list.map((sec) => ({ code: sec.code, qty: sec.qty })), unassigned };
   },

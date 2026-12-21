@@ -86,6 +86,7 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   count once and are flagged; a typed `x40` that doesn't match the links shows a warning and the link count is used;
   links above the first code aren't counted and are listed so they can be moved. Codes without links work as before
   (`##gmb-map x3`). Admins, the Owner and the employee see the links grouped by code, as clickable proof, in each report.
+- **A number after a link** counts that link that many times: `https://g.page/r/abc - 10` (or `x10`, `: 10`) = 10. A space must come before the `-`, so a link ending in `-10` isn't read as a number. A number on the key-code line (`##code - 10` or `##code x10`) is used only when the code has no links; when both are given, the links' total wins and a warning shows.
 - **Team board** (can be turned off by the Owner): the team's weekly performance as bars from lowest to highest, with
   a dashed 100% target line and colours for below 90% / 90–99% / on target; the employee's own snapshot (rank,
   performance, hours vs minimum, change from last week, personal best); weekly hours progress against the minimum
