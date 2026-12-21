@@ -116,7 +116,9 @@ const U = {
    * - Each unique link = 1, or the number written after it: `link - 10`, `link x10` or `link : 10` = 10
    *   (a space must come before the - x or :, so a link ending in `-10` is not read as a number).
    *   Repeats are flagged and not counted.
-   * - Quantity: the links' total if there are any; otherwise a typed `x40` or `- 40`; otherwise 1 per mention.
+   * - An email address alone on a line is proof too (for tasks whose proof is an account email).
+   * - Quantity comes only from proof: the links' total. A code with no proof gets 0 and `noProof`;
+   *   a number on the code line alone (`x40`, `- 40`) is kept as `typed` but never counted.
    * - A line that is only a web address without https:// or www. (`example.com`, `example.com/contact`)
    *   is a link too. A bare address inside a sentence is not, so notes don't get counted.
    * - Links above the first code are returned as `unassigned` and not counted.
@@ -129,6 +131,8 @@ const U = {
     const bareLineRe = /^\s*(?:[-*•]\s+|\d+[.)]\s+)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#][^\s<>"'`]*)?)(\s+(?:[-–:]|x|×)\s*\d+)?\s*$/i;
     // File names look like addresses ("report.txt"), so these endings are never read as a bare link.
     const fileNameRe = /^[^/?#]+\.(?:txt|pdf|docx?|xlsx?|csv|pptx?|png|jpe?g|gif|webp|svg|mp4|mov|zip|rar|html?|php|js|css|json)$/i;
+    // An email address alone on a line (optional list marker, optional count after).
+    const emailLineRe = /^\s*(?:[-*•]\s+|\d+[.)]\s+)?([^\s@<>"'`]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24})(\s+(?:[-–:]|x|×)\s*\d+)?\s*$/i;
     const addLink = (rawLink, rest) => {
       const link = rawLink.replace(/[.,;:!?)\]}]+$/, '');
       if (!current) { unassigned.push(link); return; }
@@ -145,6 +149,8 @@ const U = {
     const unassigned = [];
     let current = null;
     String(text || '').split(/\r?\n/).forEach((line) => {
+      const email = !/##|:\/\//.test(line) && emailLineRe.exec(line);
+      if (email) { addLink(email[1], email[2] || ''); return; }
       const bare = !/##|:\/\/|\bwww\./i.test(line) && bareLineRe.exec(line);
       if (bare && !fileNameRe.test(bare[1])) { addLink(bare[1], bare[2] || ''); return; }
       tokenRe.lastIndex = 0;
@@ -164,14 +170,15 @@ const U = {
     const list = [...sections.values()].map(({ seen, ...sec }) => {
       const fromLinks = sec.links.length > 0;
       const linkTotal = sec.counts.reduce((sum, n) => sum + n, 0);
-      const qty = fromLinks ? linkTotal : (sec.typed || sec.mentions);
-      return { ...sec, qty, linkTotal, fromLinks, mismatch: fromLinks && sec.typed != null && sec.typed !== linkTotal };
+      const qty = fromLinks ? linkTotal : 0;
+      return { ...sec, qty, linkTotal, fromLinks, noProof: !fromLinks, mismatch: fromLinks && sec.typed != null && sec.typed !== linkTotal };
     });
     return { sections: list, tasks: list.map((sec) => ({ code: sec.code, qty: sec.qty })), unassigned };
   },
 
   /** Same link written differently counts once: ignores https://, www., a trailing / and capitals in the site name. */
   normalizeLink(link) {
+    if (U.isEmail(link)) return String(link).trim().toLowerCase();
     const bare = String(link).trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '');
     const slash = bare.indexOf('/');
     const host = (slash < 0 ? bare : bare.slice(0, slash)).toLowerCase();
@@ -179,8 +186,19 @@ const U = {
     return host + path;
   },
 
-  /** Safe clickable href for a link found in a report (http/https only). */
+  /** "link"/"links", or "item"/"items" when the proof includes an email. */
+  proofWord(n, list = []) {
+    const word = list.some((item) => U.isEmail(item)) ? 'item' : 'link';
+    return `${n} ${word}${n === 1 ? '' : 's'}`;
+  },
+
+  isEmail(text) {
+    return /^[^\s@/]+@[^\s@/]+\.[a-z]{2,24}$/i.test(String(text).trim());
+  },
+
+  /** Safe clickable href for a link found in a report (http/https only; emails are not links). */
   linkHref(link) {
+    if (U.isEmail(link)) return '';
     const href = /^https?:\/\//i.test(link) ? link : `https://${link}`;
     return /^https?:\/\/[^\s]+$/i.test(href) ? href : '';
   },

@@ -220,11 +220,11 @@ const UI = {
     const sections = U.parseReport(notes || '').sections.filter((sec) => sec.links.length);
     if (!sections.length) return '';
     return `
-      <h4>Links submitted</h4>
+      <h4>Proof submitted</h4>
       <div class="report-links">
         ${sections.map((sec) => `
           <details class="report-link-group" ${sections.length === 1 ? 'open' : ''}>
-            <summary><code>${U.esc(sec.code)}</code> <b>${sec.links.length} link${sec.links.length === 1 ? '' : 's'}${sec.linkTotal !== sec.links.length ? ` · ${sec.linkTotal} counted` : ''}</b>${sec.duplicates.length ? ` <span class="muted">· ${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</span>` : ''}</summary>
+            <summary><code>${U.esc(sec.code)}</code> <b>${U.proofWord(sec.links.length, sec.links)}${sec.linkTotal !== sec.links.length ? ` · ${sec.linkTotal} counted` : ''}</b>${sec.duplicates.length ? ` <span class="muted">· ${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</span>` : ''}</summary>
             <ol>${sec.links.map((link, i) => {
               const href = U.linkHref(link);
               const times = sec.counts[i] > 1 ? ` <b class="link-times">× ${sec.counts[i]}</b>` : '';

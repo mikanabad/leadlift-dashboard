@@ -575,9 +575,9 @@ const Store = (() => {
             endDate: U.toISO(U.addDays(date, days - 1)),
             hours: Math.round(hours * 4) / 4,
             tasks,
-            notes: performanceDemoDay
+            notes: demoProofNotes(tasks, performanceDemoDay
               ? 'Demo performance scenario: estimated task time is 8 hours 10 minutes against 8 reported hours.'
-              : notes[Math.floor(rand() * notes.length)],
+              : notes[Math.floor(rand() * notes.length)], d + p.id.length),
             createdAt: date.getTime() + 18 * 3600 * 1000,
             ...(performanceDemoDay ? { demoScenario: true } : {}),
           });
@@ -586,6 +586,16 @@ const Store = (() => {
       });
     });
     return out;
+  }
+
+  /** Demo report text with proof under each key code, so demo reports follow the proof rule. */
+  function demoProofNotes(tasks, note, seed) {
+    const lines = note ? [note, ''] : [];
+    tasks.forEach((task, i) => {
+      const site = `client-${(seed + i * 7) % 90 + 10}.example.com`;
+      lines.push(task.code, `https://${site}/${task.code.slice(2)}${task.qty > 1 ? ` - ${task.qty}` : ''}`, '');
+    });
+    return lines.join('\n').trim();
   }
 
   function ensureDemoPerformanceScenario() {
@@ -611,7 +621,7 @@ const Store = (() => {
     const seededReport = existing.find((report) => report.startDate >= weekKey
       && report.startDate <= U.toISO(U.addDays(weekStart, 6))
       && report.createdAt === U.parse(report.startDate).getTime() + 18 * 3600 * 1000
-      && seedNotes.has(report.notes));
+      && [...seedNotes].some((note) => String(report.notes || '').startsWith(note)));
     const scenario = {
       hours: 8,
       tasks: [
@@ -619,9 +629,10 @@ const Store = (() => {
         { code: '##gbp-description', qty: 30 },
         { code: '##gmb-address-updated', qty: 20 },
       ],
-      notes: 'Demo performance scenario: estimated task time is 8 hours 10 minutes against 8 reported hours.',
+      notes: '',
       demoScenario: true,
     };
+    scenario.notes = demoProofNotes(scenario.tasks, 'Demo performance scenario: estimated task time is 8 hours 10 minutes against 8 reported hours.', 3);
     if (seededReport) {
       saveReports(allReports.map((report) => (report.id === seededReport.id
         ? { ...report, ...scenario, endDate: report.startDate, updatedAt: Date.now() } : report)));
@@ -695,15 +706,15 @@ const Store = (() => {
     initializeDemoTaskPoints();
     assignCodeDepartments();
     if (ls.get(KEYS.users) == null) seed();
-    // One-time refresh of demo reports (v5: each department uses only its own key codes; Citation uses ##live-links). Reports employees added stay.
-    if (ls.get('ll_demo_version') !== '5') {
+    // One-time refresh of demo reports (v6: demo report text carries proof under each key code). Reports employees added stay.
+    if (ls.get('ll_demo_version') !== '6') {
       const seeded = (r) => r.demoScenario || (!r.updatedAt && demoEmployeeList().some((u) => u.id === r.userId)
         && r.createdAt === U.parse(r.startDate).getTime() + 18 * 3600 * 1000);
       const keep = reports().filter((r) => !seeded(r));
       const demoUsers = demoEmployeeList().filter((u) => getUser(u.id));
       saveReports([...keep, ...generateDemoReports(demoUsers).filter((r) => !keep.some((k) => k.userId === r.userId
         && reportDays(k).some((d) => reportDays(r).includes(d))))]);
-      ls.set('ll_demo_version', '5');
+      ls.set('ll_demo_version', '6');
     }
     ensureDemoOwner();
     ensureDemoEmployees();

@@ -621,17 +621,16 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .task-time-estimate strong { color: var(--text); }
 .task-time-estimate.is-over { color: #9a5c00; border-color: #e8c58d; background: #fff8eb; }
 .task-time-estimate.is-over strong { color: #9a5c00; }
-.report-task-table { min-width: 620px; }
+.report-task-table { min-width: 0; table-layout: fixed; width: 100%; }
 .report-summary-table { width: 100%; min-width: 0; table-layout: fixed; }
 .report-summary-table th:first-child { width: 34%; }
 .report-summary-table th:nth-child(2) { width: 46%; }
 .report-summary-table th:last-child { width: 20%; }
 .report-summary-table td { overflow-wrap: anywhere; }
 .report-summary-table .num { white-space: nowrap; }
-.report-task-table th:first-child { width: 32%; }
-.report-task-table th:nth-child(2) { width: 34%; }
-.report-task-table th:nth-child(3) { width: 20%; }
-.report-task-table th:last-child { width: 52px; }
+.report-task-table th:first-child { width: 40%; }
+.report-task-table th:nth-child(2) { width: auto; }
+.report-task-table th:nth-child(3) { width: 84px; }
 .report-task-table td { vertical-align: middle; }
 .report-task-table input { width: 100%; min-width: 0; padding: 8px; }
 .report-task-table input { text-align: right; }
@@ -658,7 +657,9 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .link-warning { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff8eb; border: 1px solid #e8c58d; color: #6b4300; font-size: 12px; }
 .link-list { display: block; margin-top: 2px; color: #9a5c00; overflow-wrap: anywhere; }
 .link-count-note { display: block; margin-top: 2px; color: var(--brand-3); font-size: 11px; font-weight: 600; }
-.report-task-table input[readonly] { background: var(--surface-2); color: var(--text); font-weight: 700; cursor: not-allowed; }
+.report-task-table input[readonly] { background: var(--surface-2); color: var(--text); font-weight: 700; cursor: default; }
+.report-task-table input[name="taskCode"][readonly] { font-weight: 600; text-overflow: ellipsis; }
+.report-task-table tr[data-no-proof] input[name="taskQty"] { color: var(--muted); }
 .history-detail h4 { margin-top: 20px; }
 .history-detail-meta + h4 { margin-top: 0; }
 .report-links { display: grid; gap: 8px; margin-bottom: 18px; }
@@ -996,3 +997,10 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .report-summary-table.with-points th:nth-child(n+3) { width: 12%; }
 @media (max-width: 560px) { .report-summary-table.with-points { min-width: 560px; } }
 .link-times { margin-left: 6px; color: var(--brand-3); font-size: 12px; }
+
+.task-code-text { display: block; font-size: 13px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; white-space: normal; background: none; padding: 0; }
+@media (max-width: 560px) {
+  .report-task-table th:first-child { width: 42%; }
+  .report-task-table th:nth-child(3) { width: 78px; }
+  .report-task-table th, .report-task-table td { padding-left: 8px; padding-right: 8px; }
+}

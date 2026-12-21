@@ -87,7 +87,7 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   links above the first code aren't counted and are listed so they can be moved. Codes without links work as before
   (`##gmb-map x3`). Admins, the Owner and the employee see the links grouped by code, as clickable proof, in each report.
 - **Plain domains count as links** when they're alone on a line (`example.com`, `example.com/contact`, also after a `-` or `1.` list marker). A domain inside a sentence and file names like `report.txt` are not counted.
-- **A number after a link** counts that link that many times: `https://g.page/r/abc - 10` (or `x10`, `: 10`) = 10. A space must come before the `-`, so a link ending in `-10` isn't read as a number. A number on the key-code line (`##code - 10` or `##code x10`) is used only when the code has no links; when both are given, the links' total wins and a warning shows.
+- **A number after a link** counts that link that many times: `https://g.page/r/abc - 10` (or `x10`, `: 10`) = 10. A space must come before the `-`, so a link ending in `-10` isn't read as a number. Every task needs proof: a number on the key-code line alone (`##code x10`) is not counted, and a code with no proof blocks the report. Proof can be a link, a plain domain or an email address (for tasks proven by an account email), each alone on its line. The Key-task summary is read-only and filled entirely from the report.
 - **Team board** (can be turned off by the Owner): the team's weekly performance as bars from lowest to highest, with
   a dashed 100% target line and colours for below 90% / 90–99% / on target; the employee's own snapshot (rank,
   performance, hours vs minimum, change from last week, personal best); weekly hours progress against the minimum

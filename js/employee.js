@@ -114,12 +114,11 @@ const Employee = {
 
               <section class="report-task-summary">
                 <div class="report-task-heading">
-                  <div><h3>Key-task summary</h3><p class="muted">Fills in from your report. Codes with links are counted for you; for other tasks, type a code and its quantity.</p></div>
-                  <button type="button" class="btn btn-ghost btn-sm" data-task-action="add">Add task</button>
+                  <div><h3>Key-task summary</h3><p class="muted">Fills in from your report. Every task is counted from its proof: the links, domains or emails under each key code.</p></div>
                 </div>
                 <div class="table-wrap">
                   <table class="table report-task-table">
-                    <thead><tr><th>Key code</th><th>Task</th><th class="num">Quantity</th><th aria-label="Actions"></th></tr></thead>
+                    <thead><tr><th>Key code</th><th>Task</th><th class="num">Quantity</th></tr></thead>
                     <tbody id="report-task-rows"></tbody>
                   </table>
                 </div>
@@ -180,7 +179,7 @@ const Employee = {
       f.hours.value = this.draft.hours;
       f.notes.value = this.draft.notes;
     }
-    this.renderTaskRows(this.draft && Array.isArray(this.draft.tasks) ? this.draft.tasks : []);
+    this.syncFromReport(this.draft ? this.draft.notes || '' : '');
     this.renderDetectedKeyCodes(this.form().notes.value);
     this.syncSpan();
     this.renderReference();
@@ -374,28 +373,27 @@ const Employee = {
     return [...root.querySelectorAll('[data-task-row]')].map((row) => ({
       code: row.querySelector('[name="taskCode"]').value,
       qty: row.querySelector('[name="taskQty"]').value,
-      fromLinks: row.dataset.fromLinks === '1',
       links: Number(row.dataset.links) || 0,
+      noProof: row.dataset.noProof === '1',
     }));
   },
 
+  /** Read-only rows: every quantity comes from the proof in the report text. */
   renderTaskRows(tasks) {
     const root = document.getElementById('report-task-rows');
     if (!root) return;
-    root.innerHTML = tasks.length ? tasks.map((task, index) => {
-      return `
-        <tr data-task-row ${task.fromLinks ? `data-from-links="1" data-links="${Number(task.links) || ''}"` : ''}>
-          <td>
-            <div class="task-code-picker">
-              <input name="taskCode" type="text" value="${U.esc(task.code || '')}" placeholder="e.g. ##business-hours" autocomplete="off" aria-label="Key code" aria-autocomplete="list">
-              <div class="task-code-suggestions" role="listbox" hidden></div>
-            </div>
-          </td>
-          <td><span class="report-task-label" data-task-label></span>${task.fromLinks ? (() => { const n = Number(task.links) || Number(task.qty); return `<span class="link-count-note">${n === Number(task.qty) ? `Counted from ${n} link${n === 1 ? '' : 's'}` : `${U.esc(task.qty)} counted from ${n} link${n === 1 ? '' : 's'}`} in your report</span>`; })() : ''}</td>
-          <td class="num"><input name="taskQty" type="number" min="1" step="1" value="${U.esc(task.qty ?? 1)}" aria-label="Task quantity" ${task.fromLinks ? 'readonly title="Counted from the links under this code in your report. Add or remove links, or change the number after a link, to change it."' : ''}></td>
-          <td><button type="button" class="icon-btn icon-btn-sm" data-task-action="remove" data-task-index="${index}" aria-label="Remove task">×</button></td>
-        </tr>`;
-    }).join('') : '<tr><td colspan="4" class="empty">No key tasks added. Select Add task to start.</td></tr>';
+    const proofNote = (task) => {
+      if (task.noProof) return '<span class="link-count-note text-warn">No proof yet: add the link, domain or email under this code</span>';
+      const n = Number(task.links) || Number(task.qty);
+      const word = `${n} ${task.hasEmail ? 'item' : 'link'}${n === 1 ? '' : 's'}`;
+      return `<span class="link-count-note">${n === Number(task.qty) ? `Counted from ${word}` : `${U.esc(task.qty)} counted from ${word}`} in your report</span>`;
+    };
+    root.innerHTML = tasks.length ? tasks.map((task) => `
+        <tr data-task-row data-links="${Number(task.links) || ''}" ${task.noProof ? 'data-no-proof="1"' : ''}>
+          <td><code class="task-code-text">${U.esc(task.code || '')}</code><input name="taskCode" type="hidden" value="${U.esc(task.code || '')}"></td>
+          <td><span class="report-task-label" data-task-label></span>${proofNote(task)}</td>
+          <td class="num"><input name="taskQty" type="number" min="0" step="1" value="${U.esc(task.qty ?? 0)}" readonly aria-label="Task quantity" title="Counted from the proof under this code in your report. Add or remove links, or change the number after a link, to change it."></td>
+        </tr>`).join('') : '<tr><td colspan="3" class="empty">Key tasks appear here as you write your report.</td></tr>';
     root.querySelectorAll('[data-task-row]').forEach((row) => this.updateTaskLabel(row));
     this.renderTaskTimeEstimate();
   },
@@ -484,37 +482,13 @@ const Employee = {
     root.hidden = false;
   },
 
-  addTaskRow() {
-    const tasks = this.readTaskRows();
-    tasks.push({ code: '', qty: 1 });
-    this.renderTaskRows(tasks);
-    document.querySelector('#report-task-rows [data-task-row]:last-child [name="taskCode"]').focus();
-  },
-
-  /**
-   * Keeps the Key-task summary in step with the report text:
-   * codes with links get their quantity from the link count (locked);
-   * codes without links are added once and stay editable.
-   */
+  /** Rebuilds the Key-task summary from the report text. */
   syncFromReport(text) {
     const parsed = U.parseReport(text);
-    const tasks = this.readTaskRows();
-    const byCode = (code) => tasks.find((task) => task.code.trim().toLowerCase() === code);
-    parsed.sections.forEach((sec) => {
-      const row = byCode(sec.code);
-      if (sec.fromLinks) {
-        if (row) { row.qty = sec.qty; row.fromLinks = true; row.links = sec.links.length; } else tasks.push({ code: sec.code, qty: sec.qty, fromLinks: true, links: sec.links.length });
-      } else if (!row) {
-        tasks.push({ code: sec.code, qty: sec.qty, fromLinks: false });
-      } else if (row.fromLinks) {
-        row.fromLinks = false; // links were removed: the number is editable again
-      }
-    });
-    // A code whose links were deleted from the report entirely goes back to editable.
-    tasks.forEach((task) => {
-      if (task.fromLinks && !parsed.sections.some((sec) => sec.fromLinks && sec.code === task.code.trim().toLowerCase())) task.fromLinks = false;
-    });
-    this.renderTaskRows(tasks);
+    this.renderTaskRows(parsed.sections.map((sec) => ({
+      code: sec.code, qty: sec.qty, links: sec.links.length, noProof: sec.noProof,
+      hasEmail: sec.links.some((item) => U.isEmail(item)),
+    })));
   },
 
   // Kept for older callers: same as syncing from the report.
@@ -526,6 +500,7 @@ const Employee = {
       if (!task.code) continue;
       const code = task.code.trim().toLowerCase();
       const qty = Number(task.qty);
+      if (task.noProof || qty === 0) continue;
       if (!/^##[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code) || !Number.isInteger(qty) || qty < 1) return null;
       totals.set(code, (totals.get(code) || 0) + qty);
     }
@@ -553,7 +528,8 @@ const Employee = {
       else if (!this.canUseCode(sec.code)) notes.push(`<b class="text-warn">${U.esc(info.department)} code, not your department's</b>`);
       else if (!Store.settings().showPointsToEmployees) notes.push(U.esc(info.label));
       else notes.push(`${U.esc(info.label)} · ${Number(info.points) > 0 ? `${Number(info.points)} pt${Number(info.points) === 1 ? '' : 's'} each` : 'Points not set yet'}`);
-      if (sec.fromLinks) notes.push(`<b>${sec.linkTotal === sec.links.length ? `${sec.links.length} link${sec.links.length === 1 ? '' : 's'} counted` : `${sec.linkTotal} counted from ${sec.links.length} link${sec.links.length === 1 ? '' : 's'}`}</b>`);
+      if (sec.fromLinks) notes.push(`<b>${sec.linkTotal === sec.links.length ? `${U.proofWord(sec.links.length, sec.links)} counted` : `${sec.linkTotal} counted from ${U.proofWord(sec.links.length, sec.links)}`}</b>`);
+      else notes.push(`<b class="text-warn">No proof: add the link, domain or email under this code${sec.typed ? `, then ${sec.typed} after it (like https://g.page/r/abc - ${sec.typed})` : ''}</b>`);
       if (sec.duplicates.length) notes.push(`<b class="text-warn">${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</b>`);
       if (sec.mismatch) notes.push(`<b class="text-warn">${sec.typed} typed on the code line, ${sec.linkTotal} counted from the links: using ${sec.linkTotal}</b>`);
       return `
@@ -658,21 +634,21 @@ const Employee = {
     if (hours > days.length * APP_CONFIG.maxHoursPerDay) return this.formError(`Hours can’t exceed ${days.length * APP_CONFIG.maxHoursPerDay} for ${days.length} day(s).`);
     const reportText = f.notes.value.trim();
     if (!reportText) return this.formError('Please paste or enter your report.');
-    const taskSummary = this.collectTaskSummary();
-    if (!taskSummary) return this.formError('Enter a valid ##key-code and a whole quantity of 1 or more for each task.');
-    const taskMap = new Map(taskSummary.map((task) => [task.code, task]));
-    U.parseReport(reportText).sections.forEach((sec) => {
-      // Links decide the quantity; codes without links keep the number in the summary table.
-      if (sec.fromLinks || !taskMap.has(sec.code)) taskMap.set(sec.code, { code: sec.code, qty: sec.qty });
-    });
+    // Every quantity comes from proof (links, domains or emails) under each key code.
+    const sections = U.parseReport(reportText).sections;
+    const taskMap = new Map(sections.map((sec) => [sec.code, { code: sec.code, qty: sec.qty }]));
 
     const unknown = [...taskMap.keys()].filter((code) => !TASK_CODE_MAP[code]);
     const otherDept = [...taskMap.keys()].filter((code) => TASK_CODE_MAP[code] && !this.canUseCode(code));
     if (otherDept.length) {
       return this.formError(`${otherDept.join(', ')} ${otherDept.length === 1 ? 'belongs' : 'belong'} to another department. Use your department's codes from the key-code reference, or ask an admin if you did that task.`);
     }
+    const noProof = sections.filter((sec) => sec.noProof && TASK_CODE_MAP[sec.code]).map((sec) => sec.code);
+    if (noProof.length) {
+      return this.formError(`Add proof for ${noProof.join(', ')}: paste the link, domain or email under the code, then the number after it if you did it more than once, like https://g.page/r/abc - 20.`);
+    }
     if (unknown.length) {
-      return this.formError(`${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in the key-code reference. Fix the spelling, remove ${unknown.length === 1 ? 'it' : 'them'} from the table and report text, or ask an admin to add ${unknown.length === 1 ? 'it' : 'them'}.`);
+      return this.formError(`${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in the key-code reference. Fix the spelling, remove ${unknown.length === 1 ? 'it' : 'them'} from your report, or ask an admin to add ${unknown.length === 1 ? 'it' : 'them'}.`);
     }
 
     const clash = Store.reports().find((r) => r.userId === this.user.id && r.id !== this.editingId
@@ -724,7 +700,6 @@ const Employee = {
     f.end.value = r.endDate || r.startDate;
     f.hours.value = r.hours;
     f.notes.value = r.notes || '';
-    this.renderTaskRows(r.tasks && r.tasks.length ? r.tasks.map((t) => ({ ...t })) : []);
     this.syncFromReport(r.notes || '');
     this.renderDetectedKeyCodes(f.notes.value);
     this.syncSpan();
@@ -793,19 +768,6 @@ const Employee = {
         }, 'Delete');
       } else if (t.dataset.action === 'view-history-report') {
         this.viewHistoryReport(t.dataset.id);
-      } else if (t.dataset.taskAction === 'add') {
-        this.addTaskRow();
-      } else if (t.dataset.taskAction === 'remove') {
-        const tasks = this.readTaskRows();
-        tasks.splice(Number(t.dataset.taskIndex), 1);
-        this.renderTaskRows(tasks);
-      } else if (t.dataset.taskAction === 'select-code') {
-        const row = t.closest('[data-task-row]');
-        const input = row.querySelector('[name="taskCode"]');
-        input.value = t.dataset.taskCode;
-        this.updateTaskLabel(row);
-        this.renderTaskSuggestions(row, '');
-        this.renderTaskTimeEstimate();
       } else if (t.dataset.taskAction === 'import-detected') {
         this.mergeDetectedKeyCodes(this.form().notes.value);
       } else if (t.id === 'cancel-edit') {
@@ -844,13 +806,7 @@ const Employee = {
         const text = e.target.value;
         this.syncTimer = setTimeout(() => this.syncFromReport(text), 350);
       }
-      if (e.target.name === 'taskCode') {
-        const row = e.target.closest('[data-task-row]');
-        this.updateTaskLabel(row);
-        this.renderTaskSuggestions(row, e.target.value);
-        this.renderTaskTimeEstimate();
-      }
-      if (e.target.name === 'taskQty' || e.target.name === 'hours') this.renderTaskTimeEstimate();
+      if (e.target.name === 'hours') this.renderTaskTimeEstimate();
       if (e.target.id === 'employee-code-filter') {
         this.referenceQuery = e.target.value;
         this.renderReference();
