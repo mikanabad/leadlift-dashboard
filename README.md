@@ -81,7 +81,7 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
 - Type a key code in the summary table and click a suggested match to fill its task name, then enter its quantity; codes detected in an uploaded report can be added to the table
 - Upload a text report or paste/type it directly into the report box; `##key-code` entries and quantities are detected, matched against the reference, and saved with the report
 - **Automatic link counting:** put a key code on its own line and paste its links under it. Every unique link counts
-  as 1 for that code until the next code, so 40 citation links under `##iformative` = 40. The summary table fills in
+  as 1 for that code until the next code, so 40 links under `##socials-add-update` = 40. The summary table fills in
   and locks that quantity. Duplicate links (same link with or without `https://`, `www.`, a trailing `/` or capitals)
   count once and are flagged; a typed `x40` that doesn't match the links shows a warning and the link count is used;
   links above the first code aren't counted and are listed so they can be moved. Codes without links work as before

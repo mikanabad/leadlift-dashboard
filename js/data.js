@@ -36,7 +36,6 @@ const TASK_CODES = [
 
   { category: 'Cheapconnect', code: '##buy-phone-to-cheapconnect', label: 'Buy phone number for domain' },
 
-  { category: 'Citation / Profile', code: '##iformative', label: 'Create Iformative Listing' },
 
   { category: 'Cloudways', code: '##cloudways-account', label: 'Create email and password for Cloudways' },
   { category: 'Cloudways', code: '##cloudways-file-permissions', label: 'Reset File Permissions on Cloudways' },
@@ -91,9 +90,6 @@ const TASK_CODES = [
   { category: 'Site Launch', code: '##schema-socials-social-icons-added', label: 'Schema socials + social icons added' },
   { category: 'Site Launch', code: '##analytics-search-console-connected', label: 'Analytics / Search Console connected' },
 
-  { category: 'Social / Profile', code: '##mixcloud', label: 'Create Mixcloud Profile' },
-  { category: 'Social / Profile', code: '##quora', label: 'Create Quora Profile' },
-  { category: 'Social / Profile', code: '##linkedin', label: 'Create LinkedIn Profile/Page' },
 
   { category: 'Social Profiles', code: '##socials-add-update', label: 'Add or update social links' },
 
@@ -146,7 +142,6 @@ const TASK_CODES = [
 const TASK_CODE_REFERENCE = {
   '##chatgpt-logo': { ratePerHour: 20, referenceMinutes: 3, proof: 'logo-link' },
   '##buy-phone-to-cheapconnect': { ratePerHour: 30, referenceMinutes: 2, proof: 'BRAND NAME' },
-  '##iformative': { ratePerHour: 8.6, referenceMinutes: 7, proof: 'Live URL' },
   '##cloudways-file-permissions': { ratePerHour: 60, referenceMinutes: 1, proof: 'domain' },
   '##cloudways-account': { ratePerHour: 30, referenceMinutes: 2, proof: 'Account email' },
   '##cloudflare': { ratePerHour: 12, referenceMinutes: 5, proof: 'domain' },
@@ -183,9 +178,6 @@ const TASK_CODE_REFERENCE = {
   '##schema-completed': { ratePerHour: 10, referenceMinutes: 6, proof: 'Domain' },
   '##schema-socials-social-icons-added': { ratePerHour: 8, referenceMinutes: 7.5, proof: 'Live domain' },
   '##analytics-search-console-connected': { ratePerHour: 4.6, referenceMinutes: 13, proof: 'Property name' },
-  '##linkedin': { ratePerHour: 8.6, referenceMinutes: 7, proof: 'Live URL' },
-  '##mixcloud': { ratePerHour: 12, referenceMinutes: 5, proof: 'Live URL' },
-  '##quora': { ratePerHour: 12, referenceMinutes: 5, proof: 'Live URL' },
   '##socials-add-update': { ratePerHour: 12, referenceMinutes: 5, proof: 'GMB map link' },
   '##website-launch-setup': { ratePerHour: 1.5, referenceMinutes: 40, proof: 'domain' },
   '##pictory-video': { ratePerHour: 4, referenceMinutes: 15, proof: 'Completed / video link' },
@@ -208,6 +200,9 @@ const DEFAULT_TASK_CODES = TASK_CODES.map((task) => {
 const TASK_CODE_MAP = Object.fromEntries(DEFAULT_TASK_CODES.map((t) => [t.code, t]));
 
 // Codes used when generating demo data for each department.
+// Key codes that were removed. A platform is not its own task: the links in a report show which platform it was.
+const RETIRED_TASK_CODES = ['##iformative', '##mixcloud', '##quora', '##linkedin'];
+
 const DEMO_CODE_POOLS = {
   'On-page Team': [
     '##website-update', '##contact-hours-meta-update', '##gmb-map', '##footer-delete-logos',
@@ -216,7 +211,7 @@ const DEMO_CODE_POOLS = {
     '##update-error-site-plugins', '##wp-dashboard-reconnection', '##cloudflare', '##namesilo',
   ],
   'Citation Team': [
-    '##iformative', '##mixcloud', '##quora', '##linkedin', '##socials-add-update', '##google-site',
+    '##socials-add-update', '##google-site', '##gmb-pending-live-status-checked', '##gmb-address-updated', '##gbp-description',
     '##gmail-gologin', '##new-gmb-created', '##gmb-claimed-with-new-gmail', '##gmb-verified-live',
     '##gbp-photo-post', '##like-reviews', '##gmb-review-replied', '##business-hours', '##pictory-video',
   ],

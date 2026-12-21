@@ -627,22 +627,35 @@ const Store = (() => {
     saveReports(generateDemoReports(people.filter((user) => user.role === 'employee')));
   }
 
+  /** One-time: drop key codes named after a single platform (see RETIRED_TASK_CODES) from the saved list. */
+  function removeRetiredTaskCodes() {
+    if (ls.get('ll_retired_codes') === '1') return;
+    const list = taskCodes();
+    const kept = list.filter((task) => !RETIRED_TASK_CODES.includes(task.code));
+    if (kept.length !== list.length) {
+      write(KEYS.taskCodes, kept);
+      syncTaskCodes(kept);
+    }
+    ls.set('ll_retired_codes', '1');
+  }
+
   function init() {
+    removeRetiredTaskCodes();
     const savedCodes = ls.get(KEYS.taskCodes);
     const codes = savedCodes == null ? DEFAULT_TASK_CODES : read(KEYS.taskCodes, DEFAULT_TASK_CODES);
     if (savedCodes == null) write(KEYS.taskCodes, codes);
     syncTaskCodes(codes);
     initializeDemoTaskPoints();
     if (ls.get(KEYS.users) == null) seed();
-    // One-time refresh of demo reports to the realistic workload (v2). Reports employees added stay.
-    if (ls.get('ll_demo_version') !== '2') {
+    // One-time refresh of demo reports (v3: without the removed platform codes). Reports employees added stay.
+    if (ls.get('ll_demo_version') !== '3') {
       const seeded = (r) => r.demoScenario || (!r.updatedAt && demoEmployeeList().some((u) => u.id === r.userId)
         && r.createdAt === U.parse(r.startDate).getTime() + 18 * 3600 * 1000);
       const keep = reports().filter((r) => !seeded(r));
       const demoUsers = demoEmployeeList().filter((u) => getUser(u.id));
       saveReports([...keep, ...generateDemoReports(demoUsers).filter((r) => !keep.some((k) => k.userId === r.userId
         && reportDays(k).some((d) => reportDays(r).includes(d))))]);
-      ls.set('ll_demo_version', '2');
+      ls.set('ll_demo_version', '3');
     }
     ensureDemoOwner();
     ensureDemoEmployees();

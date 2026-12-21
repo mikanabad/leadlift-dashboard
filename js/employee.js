@@ -133,7 +133,7 @@ const Employee = {
                 </label>
                 <label class="field">
                   <span>Report</span>
-                  <textarea id="report-text" name="notes" rows="10" placeholder="##iformative&#10;https://www.yelp.com/biz/your-client&#10;https://www.manta.com/c/your-client&#10;&#10;##gmb-review-replied&#10;https://g.page/r/abc/review"></textarea>
+                  <textarea id="report-text" name="notes" rows="10" placeholder="##socials-add-update&#10;https://www.facebook.com/your-client&#10;https://www.instagram.com/your-client&#10;&#10;##gmb-review-replied&#10;https://g.page/r/abc/review"></textarea>
                 </label>
                 <div class="detected-code-section">
                   <strong>Key codes found in report</strong>
