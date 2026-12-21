@@ -436,10 +436,8 @@ const Store = (() => {
     const list = taskCodes();
     const task = list.find((item) => item.code === code);
     if (!task) return false;
+    // Points only. Reference time, tasks per hour and proof are reference information that admins manage.
     task.points = Number(points) || 0;
-    task.referenceMinutes = task.points;
-    task.referenceHours = task.points / 60;
-    task.ratePerHour = task.points > 0 ? 60 / task.points : 0;
     write(KEYS.taskCodes, list);
     syncTaskCodes(list);
     return true;
@@ -528,6 +526,13 @@ const Store = (() => {
               { code: '##gbp-description', qty: 30 },
               { code: '##gmb-address-updated', qty: 20 },
             );
+          } else if (!pool.some((code) => TASK_CODE_REFERENCE[code])) {
+            // Department codes without a reference time: a few tasks with small quantities (or none at all).
+            const n = Math.min(pool.length, 1 + Math.floor(rand() * 3));
+            while (tasks.length < n) {
+              const code = pool[Math.floor(rand() * pool.length)];
+              if (!tasks.find((t) => t.code === code)) tasks.push({ code, qty: 1 + Math.floor(rand() * 12) });
+            }
           } else {
             // Realistic workload: task reference time fills roughly 70–98% of the hours logged.
             const timed = pool.filter((code) => TASK_CODE_REFERENCE[code]);
@@ -639,6 +644,29 @@ const Store = (() => {
     ls.set('ll_retired_codes', '1');
   }
 
+  /**
+   * One-time: give saved key codes their department, category and task name from the task sheet.
+   * Codes an admin added before departments existed get '' (usable by every department) until an admin picks one.
+   * Points are left exactly as they are.
+   */
+  function assignCodeDepartments() {
+    if (ls.get('ll_code_departments') === '1') return;
+    const list = taskCodes().map((task) => {
+      const builtIn = TASK_CODES_BUILT_IN.find((item) => item.code === task.code);
+      if (builtIn) return { ...task, department: builtIn.department, category: builtIn.category, label: builtIn.label };
+      return { ...task, department: task.department || '' };
+    });
+    write(KEYS.taskCodes, list);
+    syncTaskCodes(list);
+    ls.set('ll_code_departments', '1');
+  }
+
+  /** Key codes an employee may use: their department's, plus codes with no department. */
+  function taskCodesFor(user) {
+    const dept = user && user.dept;
+    return taskCodes().filter((task) => !task.department || task.department === dept);
+  }
+
   function init() {
     removeRetiredTaskCodes();
     const savedCodes = ls.get(KEYS.taskCodes);
@@ -646,16 +674,17 @@ const Store = (() => {
     if (savedCodes == null) write(KEYS.taskCodes, codes);
     syncTaskCodes(codes);
     initializeDemoTaskPoints();
+    assignCodeDepartments();
     if (ls.get(KEYS.users) == null) seed();
-    // One-time refresh of demo reports (v3: without the removed platform codes). Reports employees added stay.
-    if (ls.get('ll_demo_version') !== '3') {
+    // One-time refresh of demo reports (v4: each department uses only its own key codes). Reports employees added stay.
+    if (ls.get('ll_demo_version') !== '4') {
       const seeded = (r) => r.demoScenario || (!r.updatedAt && demoEmployeeList().some((u) => u.id === r.userId)
         && r.createdAt === U.parse(r.startDate).getTime() + 18 * 3600 * 1000);
       const keep = reports().filter((r) => !seeded(r));
       const demoUsers = demoEmployeeList().filter((u) => getUser(u.id));
       saveReports([...keep, ...generateDemoReports(demoUsers).filter((r) => !keep.some((k) => k.userId === r.userId
         && reportDays(k).some((d) => reportDays(r).includes(d))))]);
-      ls.set('ll_demo_version', '3');
+      ls.set('ll_demo_version', '4');
     }
     ensureDemoOwner();
     ensureDemoEmployees();
@@ -681,7 +710,7 @@ const Store = (() => {
     departments, addDepartment, teams, teamNameForLeader, saveTeam, updateEmployeeBonusSettings,
     getSession, setSession, clearSession,
     reports, addReport, updateReport, deleteReport, reportDays,
-    taskCodes, saveTaskCode, saveTaskPoints,
+    taskCodes, taskCodesFor, saveTaskCode, saveTaskPoints,
     estimateTaskMinutes,
     dailyHours, weeklyHours, reportsInWeek, taskTotals,
     employment, traineeEndDate, settings, saveSettings, teamFor,

@@ -278,9 +278,8 @@ const Owner = {
             ${this.renderWorkloadChecks(bonusReports)}
           </section>
           <section class="card">
-            <div class="card-head"><div><h2>Points per key task</h2><p class="muted">Employees earn these points for every task they report. 1 point = 1 standard minute of work, so a task worth 5 points takes about 5 minutes. Changing a value here updates every employee's performance % and bonus.</p></div></div>
-            ${bonusDept ? `<p class="muted">Points apply to every department, so they're edited on the all-employees view.</p>
-              <div class="form-actions"><a class="btn btn-ghost btn-sm" href="#owner-bonus" data-nav data-page="bonus" data-bonus-dept="">Edit points on All employees</a></div>` : this.renderTaskPoints()}
+            <div class="card-head"><div><h2>Points per key task</h2><p class="muted">Grouped by department. Employees earn these points for every task they report. 1 point = 1 standard minute of work, so a task worth 5 points takes about 5 minutes. Changing a value here updates every employee's performance % and bonus.</p></div></div>
+            ${this.renderTaskPoints(bonusDept)}
           </section>
           <section class="card">
             <div class="card-head"><div><h2>Employee targets & rates</h2><p class="muted">Target is the points an employee should earn per logged hour (default 60 = 100%). Points and performance below are for the selected week. Bonus percentage is 0–100. New employees start at ${this.formatMoney(APP_CONFIG.defaultHourlyWage)}/hour; changes here are kept.</p></div></div>
@@ -510,14 +509,27 @@ const Owner = {
       </table></div>`;
   },
 
-  renderTaskPoints() {
-    const tasks = Store.taskCodes().slice().sort((a, b) => a.code.localeCompare(b.code));
+  /** Points table grouped by department, then category. With a department, only that department's codes. */
+  renderTaskPoints(dept = '') {
+    const tasks = Store.taskCodes();
+    const departments = [...Store.departments(), ''].filter((d) => !dept || d === dept || d === '');
+    const groups = departments.map((d) => {
+      const inDept = tasks.filter((task) => (task.department || '') === d);
+      if (!inDept.length) {
+        return d ? `<tr class="code-group-row"><th colspan="3">${U.esc(d)} <span>No key codes yet</span></th></tr>` : '';
+      }
+      const categories = [...new Set(inDept.map((task) => task.category || 'Other'))];
+      return `<tr class="code-group-row"><th colspan="3">${U.esc(d || 'All departments')} <span>${inDept.length} code${inDept.length === 1 ? '' : 's'}</span></th></tr>
+        ${categories.map((category) => `<tr class="code-category-row"><td colspan="3">${U.esc(category)}</td></tr>
+        ${inDept.filter((task) => (task.category || 'Other') === category).map((task) => `<tr><td><code>${U.esc(task.code)}</code></td><td>${U.esc(task.label)}</td>
+          <td class="num"><input class="owner-points-input" type="number" min="0" step="0.1" name="points" data-task-code="${U.esc(task.code)}" value="${Number(task.points) || 0}" aria-label="Points for ${U.esc(task.code)}"></td></tr>`).join('')}`).join('')}`;
+    }).join('');
     return `<form id="owner-task-points-form" novalidate>
-      <div class="table-wrap"><table class="table owner-table">
+      <div class="table-wrap"><table class="table owner-table owner-points-table">
         <thead><tr><th>Key code</th><th>Task</th><th class="num">Points per task</th></tr></thead>
-        <tbody>${tasks.map((task) => `<tr><td><code>${U.esc(task.code)}</code></td><td>${U.esc(task.label)}</td>
-          <td class="num"><input class="owner-points-input" type="number" min="0" step="0.1" name="points" data-task-code="${U.esc(task.code)}" value="${Number(task.referenceMinutes || task.points) || 0}" aria-label="Points for ${U.esc(task.code)}"></td></tr>`).join('')}</tbody>
+        <tbody>${groups}</tbody>
       </table></div>
+      <p class="muted points-hint">0 means points aren't set yet, so the task adds nothing to performance.</p>
       <p class="form-error" hidden></p>
       <div class="form-actions"><button class="btn btn-primary" type="submit">Save points</button></div>
     </form>`;

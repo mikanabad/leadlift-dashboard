@@ -151,10 +151,16 @@ const Admin = {
 
         <section class="card dashboard-section" id="admin-key-codes" ${this.page !== 'key-codes' ? 'hidden' : ''}>
           <div class="card-head">
-            <div><h2>Employee key-code reference</h2><p class="muted">Add or edit codes and their reference time.</p></div>
+            <div><h2>Key codes by department</h2><p class="muted">Employees see only their own department's codes. Codes set to "All departments" show for everyone.</p></div>
             <button class="btn btn-primary btn-sm" data-action="add-task-code">Add key code</button>
           </div>
-          <input id="task-code-query" type="search" placeholder="Search key codes…">
+          <div class="code-filters">
+            <input id="task-code-query" type="search" placeholder="Search key codes…">
+            <select id="task-code-dept" aria-label="Department">
+              <option value="">All departments</option>
+              ${Store.departments().map((d) => `<option value="${U.esc(d)}">${U.esc(d)}</option>`).join('')}
+            </select>
+          </div>
           <div id="admin-task-codes" class="admin-task-codes"></div>
         </section>
       </main>
@@ -370,17 +376,41 @@ const Admin = {
     const root = document.getElementById('admin-task-codes');
     if (!root) return;
     const query = (document.getElementById('task-code-query')?.value || '').trim().toLowerCase();
+    const only = document.getElementById('task-code-dept')?.value || '';
     const codes = Store.taskCodes().filter((task) =>
       `${task.code} ${task.label} ${task.category}`.toLowerCase().includes(query));
-    root.innerHTML = codes.length ? codes.map((task) => `
+    root.innerHTML = Admin.codeGroups(codes, { only, query, item: (task) => `
       <article class="admin-task-code">
         <div>
           <code>${U.esc(task.code)}</code>
           <strong>${U.esc(task.label)}</strong>
-          <span>${U.esc(task.category)} · ${task.referenceMinutes ? `${task.referenceMinutes} min · ${task.ratePerHour || (60 / task.referenceMinutes).toFixed(1)}/hr` : 'Reference time not set'}${task.proof ? ` · Proof: ${U.esc(task.proof)}` : ''}</span>
+          <span>${task.referenceMinutes ? `${task.referenceMinutes} min · ${task.ratePerHour || (60 / task.referenceMinutes).toFixed(1)}/hr` : 'Reference time not set'}${task.proof ? ` · Proof: ${U.esc(task.proof)}` : ''}</span>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-edit-task-code="${U.esc(task.code)}">Edit</button>
-      </article>`).join('') : '<p class="empty">No key codes match your search.</p>';
+      </article>` });
+  },
+
+  /**
+   * Key codes under a heading per department, then per category. Also used by the Owner's points table.
+   * item(task) returns one code's HTML; wrap(html) wraps a category's items (for tables).
+   */
+  codeGroups(codes, { only = '', query = '', item, wrap = (html) => html }) {
+    const departments = [...Store.departments(), ''];
+    const html = departments.filter((d) => !only || d === only).map((dept) => {
+      const inDept = codes.filter((task) => (task.department || '') === dept);
+      const title = dept || 'All departments';
+      if (!inDept.length) {
+        return dept && !query ? `<div class="code-dept"><h3>${U.esc(title)} <span>0 codes</span></h3>
+          <p class="empty">No key codes for this department yet.</p></div>` : '';
+      }
+      const categories = [...new Set(inDept.map((task) => task.category || 'Other'))];
+      return `<div class="code-dept">
+        <h3>${U.esc(title)} <span>${inDept.length} code${inDept.length === 1 ? '' : 's'}</span></h3>
+        ${categories.map((category) => `<div class="code-category"><h4>${U.esc(category)}</h4>
+          ${wrap(inDept.filter((task) => (task.category || 'Other') === category).map(item).join(''))}</div>`).join('')}
+      </div>`;
+    }).join('');
+    return html || '<p class="empty">No key codes match your search.</p>';
   },
 
   editTaskCode(originalCode = '') {
@@ -393,9 +423,13 @@ const Admin = {
       <form id="task-code-form" class="report-form" novalidate>
         <label class="field"><span>Key code</span><input name="code" value="${U.esc(current?.code || '##')}" placeholder="##task-code" required></label>
         <label class="field"><span>Task name</span><input name="label" value="${U.esc(current?.label || '')}" required></label>
-        <label class="field"><span>Category</span><input name="category" value="${U.esc(current?.category || '')}" required></label>
-        <label class="field"><span>Reference time (minutes)</span><input name="referenceMinutes" type="number" min="0.1" step="0.1" value="${current?.referenceMinutes || (current?.referenceHours ? current.referenceHours * 60 : '')}" placeholder="e.g. 5" required></label>
-        <label class="field"><span>Expected tasks per hour</span><input name="ratePerHour" type="number" min="0.1" step="0.1" value="${current?.ratePerHour || ''}" placeholder="e.g. 12" required></label>
+        <label class="field"><span>Department</span><select name="department">
+          ${Store.departments().map((d) => `<option value="${U.esc(d)}" ${(current ? current.department === d : (document.getElementById('task-code-dept')?.value || Store.departments()[0]) === d) ? 'selected' : ''}>${U.esc(d)}</option>`).join('')}
+          <option value="" ${current && !current.department ? 'selected' : ''}>All departments</option>
+        </select></label>
+        <label class="field"><span>Category</span><input name="category" value="${U.esc(current?.category || '')}" placeholder="e.g. GMB setup" required></label>
+        <label class="field"><span>Reference time (minutes, optional)</span><input name="referenceMinutes" type="number" min="0.1" step="0.1" value="${current?.referenceMinutes || (current?.referenceHours ? current.referenceHours * 60 : '')}" placeholder="e.g. 5"></label>
+        <label class="field"><span>Expected tasks per hour (optional)</span><input name="ratePerHour" type="number" min="0.1" step="0.1" value="${current?.ratePerHour || ''}" placeholder="e.g. 12"></label>
         <label class="field"><span>Proof to provide</span><input name="proof" value="${U.esc(current?.proof || '')}" placeholder="e.g. Live URL"></label>
         <p class="form-error" hidden></p>
         <div class="form-actions"><button class="btn btn-primary" type="submit">${current ? 'Save changes' : 'Add key code'}</button></div>
@@ -406,24 +440,27 @@ const Admin = {
       const code = form.elements.code.value.trim().toLowerCase();
       const label = form.elements.label.value.trim();
       const category = form.elements.category.value.trim();
-      const referenceMinutes = Number(form.elements.referenceMinutes.value);
-      const ratePerHour = Number(form.elements.ratePerHour.value);
+      const department = form.elements.department.value;
+      const referenceMinutes = form.elements.referenceMinutes.value === '' ? null : Number(form.elements.referenceMinutes.value);
+      const ratePerHour = form.elements.ratePerHour.value === '' ? null : Number(form.elements.ratePerHour.value);
       const proof = form.elements.proof.value.trim();
       const error = form.querySelector('.form-error');
       const setError = (message) => { error.textContent = message; error.hidden = false; };
       if (!/^##[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code)) return setError('Use a code like ##site-launched (letters, numbers and hyphens).');
       if (!label || !category) return setError('Enter both a task name and category.');
-      if (!(referenceMinutes > 0) || !Number.isFinite(referenceMinutes)) return setError('Reference time must be greater than zero.');
-      if (!(ratePerHour > 0) || !Number.isFinite(ratePerHour)) return setError('Expected tasks per hour must be greater than zero.');
+      if (referenceMinutes != null && !(referenceMinutes > 0 && Number.isFinite(referenceMinutes))) return setError('Reference time must be greater than zero, or left empty.');
+      if (ratePerHour != null && !(ratePerHour > 0 && Number.isFinite(ratePerHour))) return setError('Expected tasks per hour must be greater than zero, or left empty.');
+      // Points are not touched here: only the Owner sets points (Bonus page). A new code starts with none.
       if (!Store.saveTaskCode({
         code,
         label,
+        department,
         category,
         referenceMinutes,
-        referenceHours: referenceMinutes / 60,
+        referenceHours: referenceMinutes == null ? null : referenceMinutes / 60,
         ratePerHour,
         proof,
-        points: referenceMinutes,
+        ...(current ? {} : { points: 0 }),
       }, originalCode)) {
         return setError('That key code already exists.');
       }
@@ -624,6 +661,9 @@ const Admin = {
     el.addEventListener('input', (e) => {
       if (e.target.id === 'f-q') { this.filters.q = e.target.value; this.renderTable(); }
       if (e.target.id === 'task-code-query') this.renderTaskCodes();
+    });
+    el.addEventListener('change', (e) => {
+      if (e.target.id === 'task-code-dept') this.renderTaskCodes();
     });
   },
 };

@@ -70,7 +70,7 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
 - Always-visible overview charts: daily hours with an average line, department hours per member, employee ranking with a "Low hours" flag, and key-code usage with task names
 - Click any employee to see their daily hours, task breakdown and report history; click a date or its **View report** button to see the key-task summary before the full report text
 - **Departments & teams** page (same as the Owner's): add departments, create teams, and set each team's leader and members
-- Add or edit employee key codes with reference times
+- Key codes grouped by department, then category (On-page Team 49, Google & Reputation Management 28, Citation Team none yet). Add or edit codes with a department (or "All departments"), category, optional reference time and proof. Admins never set points
 - A compact table of all reports, searchable by employee and key code, plus **Export CSV**; long report text is opened from the employee's dated report history
 - Week navigation to look at past weeks
 
@@ -98,9 +98,10 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   names always shown and **Everyone's weekly snapshot** (rank, hours and extra hours, change from last week,
   performance %). Click a name to open that person's reports.
 - Codes that aren't in the key-code reference are blocked, with a message saying which ones
+- Each employee sees and can use only their own department's codes (plus any set to "All departments"); another department's code is flagged while typing and blocked on submit
 - If the tasks add up to more standard time than the hours entered, the employee must confirm before submitting
 - Existing reports with detected `##key-code` entries are backfilled on app startup so they appear in the admin report table
-- Reference key codes and their admin-set times while preparing a report
+- Reference their department's key codes, grouped by category, with admin-set times while preparing a report
 - Browse report history by month; multi-day date ranges remain grouped as one report
 - Edit or delete their own reports. The form blocks reports on a date they already reported, and future dates.
 

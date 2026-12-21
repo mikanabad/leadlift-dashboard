@@ -152,7 +152,7 @@ const Employee = {
 
           <section class="card key-code-reference">
             <div class="card-head">
-              <div><h2>Key-code reference</h2><p class="muted">Use these codes in your report. Times are reference estimates.</p></div>
+              <div><h2>Key-code reference</h2><p class="muted">${U.esc(this.user.dept)} codes for your report. Times are reference estimates.</p></div>
             </div>
             <input id="employee-code-filter" type="search" placeholder="Search key codes…" value="${U.esc(this.referenceQuery)}">
             <div id="employee-code-reference" class="employee-code-reference"></div>
@@ -398,11 +398,18 @@ const Employee = {
     this.renderTaskTimeEstimate();
   },
 
+  /** A key code this employee may use: their department's, or one with no department. */
+  canUseCode(code) {
+    const task = TASK_CODE_MAP[code];
+    return !!task && (!task.department || task.department === this.user.dept);
+  },
+
   updateTaskLabel(row) {
     const code = row.querySelector('[name="taskCode"]').value.trim().toLowerCase();
     const task = TASK_CODE_MAP[code];
     const label = row.querySelector('[data-task-label]');
-    label.textContent = task ? task.label : code ? 'No matching task in reference' : 'Task name appears when a code matches';
+    label.textContent = task && !this.canUseCode(code) ? `${task.department} code, not your department's`
+      : task ? task.label : code ? 'No matching task in reference' : 'Task name appears when a code matches';
     label.title = task ? task.label : '';
   },
 
@@ -443,8 +450,8 @@ const Employee = {
       root.innerHTML = '';
       return;
     }
-    const matches = Store.taskCodes()
-      .filter((task) => task.code.toLowerCase().includes(needle))
+    const matches = Store.taskCodesFor(this.user)
+      .filter((task) => `${task.code} ${task.label}`.toLowerCase().includes(needle))
       .slice(0, 8);
     root.innerHTML = matches.length ? matches.map((task) => `
       <button type="button" class="suggest-item" role="option" data-task-action="select-code" data-task-code="${U.esc(task.code)}">
@@ -519,7 +526,8 @@ const Employee = {
       const info = TASK_CODE_MAP[sec.code];
       const notes = [];
       if (!info) notes.push('<b class="text-warn">Not in the key-code reference</b>');
-      else notes.push(`${U.esc(info.label)} · ${info.referenceMinutes ? `${info.referenceMinutes} pt${Number(info.referenceMinutes) === 1 ? '' : 's'} each` : 'Points not set'}`);
+      else if (!this.canUseCode(sec.code)) notes.push(`<b class="text-warn">${U.esc(info.department)} code, not your department's</b>`);
+      else notes.push(`${U.esc(info.label)} · ${Number(info.points) > 0 ? `${Number(info.points)} pt${Number(info.points) === 1 ? '' : 's'} each` : 'Points not set yet'}`);
       if (sec.fromLinks) notes.push(`<b>${sec.links.length} link${sec.links.length === 1 ? '' : 's'} counted</b>`);
       if (sec.duplicates.length) notes.push(`<b class="text-warn">${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</b>`);
       if (sec.mismatch) notes.push(`<b class="text-warn">x${sec.typed} typed, ${sec.links.length} link${sec.links.length === 1 ? '' : 's'} found: using ${sec.links.length}</b>`);
@@ -554,14 +562,24 @@ const Employee = {
     const root = document.getElementById('employee-code-reference');
     if (!root) return;
     const query = this.referenceQuery.trim().toLowerCase();
-    const codes = Store.taskCodes().filter((task) =>
+    const mine = Store.taskCodesFor(this.user);
+    if (!mine.length) {
+      root.innerHTML = `<p class="empty">${U.esc(this.user.dept)} doesn't have key codes yet. Report your hours and work without codes for now; an admin will add your department's codes.</p>`;
+      return;
+    }
+    const codes = mine.filter((task) =>
       `${task.code} ${task.label} ${task.category}`.toLowerCase().includes(query));
-    root.innerHTML = codes.length ? codes.map((task) => `
-      <article class="employee-code-item">
-        <code>${U.esc(task.code)}</code>
-      <span>${U.esc(task.label)}<small>${U.esc(task.category)}${task.proof ? ` · Proof: ${U.esc(task.proof)}` : ''}</small></span>
-      <strong>${task.referenceMinutes ? `${task.referenceMinutes} min · ${task.ratePerHour || (60 / task.referenceMinutes).toFixed(1)}/hr` : 'Time not set'}</strong>
-      </article>`).join('') : '<p class="empty">No key codes match your search.</p>';
+    const categories = [...new Set(codes.map((task) => task.category || 'Other'))];
+    root.innerHTML = codes.length ? categories.map((category) => `
+      <div class="code-category">
+        <h4>${U.esc(category)}</h4>
+        ${codes.filter((task) => (task.category || 'Other') === category).map((task) => `
+        <article class="employee-code-item">
+          <code>${U.esc(task.code)}</code>
+          <span>${U.esc(task.label)}${task.proof ? `<small>Proof: ${U.esc(task.proof)}</small>` : ''}</span>
+          <strong>${task.referenceMinutes ? `${task.referenceMinutes} min · ${task.ratePerHour || (60 / task.referenceMinutes).toFixed(1)}/hr` : 'Time not set'}</strong>
+        </article>`).join('')}
+      </div>`).join('') : '<p class="empty">No key codes match your search.</p>';
   },
 
   renderHistory() {
@@ -623,6 +641,10 @@ const Employee = {
     });
 
     const unknown = [...taskMap.keys()].filter((code) => !TASK_CODE_MAP[code]);
+    const otherDept = [...taskMap.keys()].filter((code) => TASK_CODE_MAP[code] && !this.canUseCode(code));
+    if (otherDept.length) {
+      return this.formError(`${otherDept.join(', ')} ${otherDept.length === 1 ? 'belongs' : 'belong'} to another department. Use your department's codes from the key-code reference, or ask an admin if you did that task.`);
+    }
     if (unknown.length) {
       return this.formError(`${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in the key-code reference. Fix the spelling, remove ${unknown.length === 1 ? 'it' : 'them'} from the table and report text, or ask an admin to add ${unknown.length === 1 ? 'it' : 'them'}.`);
     }
