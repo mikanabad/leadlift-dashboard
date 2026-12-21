@@ -233,23 +233,31 @@ const UI = {
       </div>`;
   },
 
-  reportTaskSummary(tasks) {
+  /** Key tasks of a report. With { points: true }, adds points each, points per line and a total row. */
+  reportTaskSummary(tasks, { points = false } = {}) {
     if (!Array.isArray(tasks) || !tasks.length) {
       return '<p class="empty">No key tasks were added to this report.</p>';
     }
+    const result = points ? Store.reportPoints(tasks) : null;
+    const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US');
     return `
       <div class="table-wrap">
-        <table class="table report-summary-table">
-          <thead><tr><th>Key code</th><th>Task</th><th class="num">Quantity</th></tr></thead>
+        <table class="table report-summary-table${points ? ' with-points' : ''}">
+          <thead><tr><th>Key code</th><th>Task</th><th class="num">Quantity</th>${points ? '<th class="num">Points each</th><th class="num">Points</th>' : ''}</tr></thead>
           <tbody>
-            ${tasks.map((task) => `
+            ${tasks.map((task, i) => `
               <tr>
                 <td><code>${U.esc(task.code)}</code></td>
                 <td>${U.esc(TASK_CODE_MAP[task.code]?.label || 'Not in key-code reference')}</td>
                 <td class="num">${U.esc(task.qty || 1)}</td>
+                ${points ? (result.lines[i].each
+                  ? `<td class="num">${fmt(result.lines[i].each)}</td><td class="num">${fmt(result.lines[i].points)}</td>`
+                  : '<td class="num muted">Not set</td><td class="num">0</td>') : ''}
               </tr>`).join('')}
           </tbody>
+          ${points ? `<tfoot><tr><th colspan="4">Total points</th><th class="num">${fmt(result.total)}</th></tr></tfoot>` : ''}
         </table>
-      </div>`;
+      </div>
+      ${points && result.unset ? `<p class="muted points-note">${result.unset} task${result.unset === 1 ? ' has' : 's have'} no points yet. The Owner sets points per key task.</p>` : ''}`;
   },
 };

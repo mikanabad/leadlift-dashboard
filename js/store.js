@@ -328,7 +328,8 @@ const Store = (() => {
   }
 
   /* ---------- Settings (set by the Owner) ---------- */
-  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true };
+  // showPointsToEmployees: on, so employees testing the prototype see their points. The Owner can turn it off.
+  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true, showPointsToEmployees: true };
   const settings = () => ({ ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) });
   const saveSettings = (patch) => write(KEYS.settings, { ...settings(), ...patch });
 
@@ -441,6 +442,24 @@ const Store = (() => {
     write(KEYS.taskCodes, list);
     syncTaskCodes(list);
     return true;
+  }
+
+  /**
+   * Points for a list of report tasks, using the Owner's points per key task.
+   * Returns { total, lines: [{ code, label, qty, each, points }], unset } — unset = tasks whose code has no points yet.
+   */
+  function reportPoints(tasks) {
+    const lines = (tasks || []).map((entry) => {
+      const task = taskCodes().find((item) => item.code === entry.code);
+      const each = Number(task && task.points) || 0;
+      const qty = Number(entry.qty) || 0;
+      return { code: entry.code, label: task ? task.label : '', qty, each, points: qty * each };
+    });
+    return {
+      lines,
+      total: lines.reduce((sum, line) => sum + line.points, 0),
+      unset: lines.filter((line) => line.qty > 0 && !line.each).length,
+    };
   }
 
   function estimateTaskMinutes(tasks) {
@@ -710,7 +729,7 @@ const Store = (() => {
     departments, addDepartment, teams, teamNameForLeader, saveTeam, updateEmployeeBonusSettings,
     getSession, setSession, clearSession,
     reports, addReport, updateReport, deleteReport, reportDays,
-    taskCodes, taskCodesFor, saveTaskCode, saveTaskPoints,
+    taskCodes, taskCodesFor, saveTaskCode, saveTaskPoints, reportPoints,
     estimateTaskMinutes,
     dailyHours, weeklyHours, reportsInWeek, taskTotals,
     employment, traineeEndDate, settings, saveSettings, teamFor,

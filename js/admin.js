@@ -574,7 +574,7 @@ const Admin = {
           <span>${Store.reportDays(report).length} day${Store.reportDays(report).length === 1 ? '' : 's'} · ${U.fmtHours(report.hours)}</span>
         </div>
         <h4>Key task summary</h4>
-        ${UI.reportTaskSummary(report.tasks)}
+        ${UI.reportTaskSummary(report.tasks, { points: true })}
         ${UI.reportLinks(report.notes)}
         <h4>Full report</h4>
         <p class="history-detail-text">${U.esc(report.notes || 'No report text was saved for this date.')}</p>

@@ -279,6 +279,9 @@ const Owner = {
           </section>
           <section class="card">
             <div class="card-head"><div><h2>Points per key task</h2><p class="muted">Grouped by department. Employees earn these points for every task they report. 1 point = 1 standard minute of work, so a task worth 5 points takes about 5 minutes. Changing a value here updates every employee's performance % and bonus.</p></div></div>
+            <form id="owner-points-visibility" class="board-settings">
+              <label class="check"><input type="checkbox" name="showPointsToEmployees" ${Store.settings().showPointsToEmployees ? 'checked' : ''}> <span><b>Show points to employees</b><small>Employees see points per report while writing it, in View report and in each report's key-task summary. Turn this on once points are set for every key code.</small></span></label>
+            </form>
             ${this.renderTaskPoints(bonusDept)}
           </section>
           <section class="card">
@@ -637,6 +640,12 @@ const Owner = {
       if (event.target.id === 'owner-team-department') this.refreshTeamOptions();
       if (event.target.id === 'owner-team-leader') this.refreshTeamName();
       if (event.target.id === 'manager-board-select') { this.boardKey = event.target.value; this.render(); }
+      if (event.target.closest('#owner-points-visibility')) {
+        const on = event.target.checked;
+        Store.saveSettings({ showPointsToEmployees: on });
+        this.render();
+        UI.toast(on ? 'Employees can now see their points.' : 'Points hidden from employees.');
+      }
       if (event.target.closest('#owner-board-settings')) {
         const form = event.target.closest('#owner-board-settings');
         Store.saveSettings({ teamBoard: form.teamBoard.checked, teamBoardNames: form.teamBoardNames.checked });

@@ -124,6 +124,7 @@ const Employee = {
                   </table>
                 </div>
                 <p id="task-time-estimate" class="task-time-estimate muted" aria-live="polite"></p>
+                ${Store.settings().showPointsToEmployees ? '<p id="task-points-total" class="task-points-total" aria-live="polite"></p>' : ''}
               </section>
 
               <div class="report-entry">
@@ -427,6 +428,7 @@ const Employee = {
     const tasks = this.readTaskRows()
       .filter((task) => task.code.trim() && Number(task.qty) > 0)
       .map((task) => ({ code: task.code.trim().toLowerCase(), qty: Number(task.qty) }));
+    this.renderPointsTotal(tasks, Number(form.hours.value));
     if (!tasks.length) {
       root.className = 'task-time-estimate muted';
       root.textContent = 'Estimated task time will appear as you add key codes and quantities.';
@@ -440,6 +442,27 @@ const Employee = {
       + `${loggedHours > 0 ? ` · Reported time: ${this.formatTaskMinutes(loggedHours * 60)}` : ''}`
       + `${exceedsLoggedTime ? ` · Task estimate exceeds reported hours by ${this.formatTaskMinutes(estimate.minutes - loggedHours * 60)}.` : ''}`
       + `${estimate.missing ? ` · ${estimate.missing} task${estimate.missing === 1 ? '' : 's'} missing a time reference.` : ''}`;
+  },
+
+  /** Live points line on the report form (only when the Owner shows points to employees). */
+  renderPointsTotal(tasks, hours) {
+    const root = document.getElementById('task-points-total');
+    if (!root) return;
+    if (!tasks.length) { root.innerHTML = '<span class="muted">Your points will appear as you add key codes.</span>'; return; }
+    const result = Store.reportPoints(tasks);
+    const target = Number(this.user.targetPointsPerHour) || 60;
+    const perHour = hours > 0 ? result.total / hours : 0;
+    root.innerHTML = `<strong>Points so far: ${Math.round(result.total).toLocaleString('en-US')}</strong>`
+      + (hours > 0 ? ` · ${U.fmtHours(hours)} reported · about ${Math.round(perHour)} points per hour (${Math.round(perHour / target * 100)}% of your ${target} target)` : ' · enter your hours to see points per hour')
+      + (result.unset ? ` · <span class="text-warn">${result.unset} task${result.unset === 1 ? ' has' : 's have'} no points yet</span>` : '');
+  },
+
+  /** Points and performance for one saved report, for the history list. */
+  reportScore(report) {
+    const result = Store.reportPoints(report.tasks);
+    const target = Number(this.user.targetPointsPerHour) || 60;
+    const perf = report.hours > 0 ? result.total / report.hours / target : 0;
+    return ` · <b class="history-points">${Math.round(result.total).toLocaleString('en-US')} pts</b> · ${Math.round(perf * 100)}%`;
   },
 
   renderTaskSuggestions(row, query) {
@@ -527,6 +550,7 @@ const Employee = {
       const notes = [];
       if (!info) notes.push('<b class="text-warn">Not in the key-code reference</b>');
       else if (!this.canUseCode(sec.code)) notes.push(`<b class="text-warn">${U.esc(info.department)} code, not your department's</b>`);
+      else if (!Store.settings().showPointsToEmployees) notes.push(U.esc(info.label));
       else notes.push(`${U.esc(info.label)} · ${Number(info.points) > 0 ? `${Number(info.points)} pt${Number(info.points) === 1 ? '' : 's'} each` : 'Points not set yet'}`);
       if (sec.fromLinks) notes.push(`<b>${sec.links.length} link${sec.links.length === 1 ? '' : 's'} counted</b>`);
       if (sec.duplicates.length) notes.push(`<b class="text-warn">${sec.duplicates.length} duplicate${sec.duplicates.length === 1 ? '' : 's'} not counted</b>`);
@@ -595,11 +619,12 @@ const Employee = {
     const reports = Store.reports().filter((report) => report.userId === this.user.id
       && report.startDate <= monthEnd && (report.endDate || report.startDate) >= monthStart)
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
+    const showPoints = Store.settings().showPointsToEmployees;
     root.innerHTML = reports.length ? reports.map((report) => `
       <article class="history-report">
         <div>
           <strong>${U.fmtReportDate(report)}</strong>
-          <span>${Store.reportDays(report).length} day${Store.reportDays(report).length === 1 ? '' : 's'} · ${U.fmtHours(report.hours)}</span>
+          <span>${Store.reportDays(report).length} day${Store.reportDays(report).length === 1 ? '' : 's'} · ${U.fmtHours(report.hours)}${showPoints ? this.reportScore(report) : ''}</span>
         </div>
         <div class="history-report-actions">
           <button type="button" class="btn btn-ghost btn-sm" data-action="view-history-report" data-id="${U.esc(report.id)}">View report</button>
@@ -721,7 +746,7 @@ const Employee = {
           <span>${Store.reportDays(report).length} day${Store.reportDays(report).length === 1 ? '' : 's'} · ${U.fmtHours(report.hours)}</span>
         </div>
         <h4>Key task summary</h4>
-        ${UI.reportTaskSummary(report.tasks)}
+        ${UI.reportTaskSummary(report.tasks, { points: Store.settings().showPointsToEmployees })}
         ${UI.reportLinks(report.notes)}
         <h4>Full report</h4>
         <p class="history-detail-text">${U.esc(report.notes || 'No report text was saved.')}</p>

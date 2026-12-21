@@ -982,3 +982,16 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 }
 .points-hint { margin: 10px 0 0; font-size: 12px; }
 @media (max-width: 560px) { .code-filters { grid-template-columns: 1fr; } }
+
+/* ---------- Points per report ---------- */
+.task-points-total { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.task-points-total strong { color: var(--brand-3); }
+.report-summary-table tfoot th { padding-top: 10px; border-top: 2px solid var(--border); font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.report-summary-table tfoot th:first-child { text-align: left; }
+.points-note { margin: 8px 0 0; font-size: 12px; }
+.history-points { color: var(--text); }
+#owner-points-visibility { margin-bottom: 14px; }
+.report-summary-table.with-points th:first-child { width: 31%; }
+.report-summary-table.with-points th:nth-child(2) { width: 33%; }
+.report-summary-table.with-points th:nth-child(n+3) { width: 12%; }
+@media (max-width: 560px) { .report-summary-table.with-points { min-width: 560px; } }
