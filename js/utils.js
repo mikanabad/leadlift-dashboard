@@ -117,16 +117,36 @@ const U = {
    *   (a space must come before the - x or :, so a link ending in `-10` is not read as a number).
    *   Repeats are flagged and not counted.
    * - Quantity: the links' total if there are any; otherwise a typed `x40` or `- 40`; otherwise 1 per mention.
+   * - A line that is only a web address without https:// or www. (`example.com`, `example.com/contact`)
+   *   is a link too. A bare address inside a sentence is not, so notes don't get counted.
    * - Links above the first code are returned as `unassigned` and not counted.
    */
   parseReport(text) {
     const tokenRe = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×|\s[-–:])\s*(\d+)\b)?|\b((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
     // A number after a link on the same line: " - 10", " x10", " × 10", " : 10".
     const countRe = /^\s+(?:[-–:]|x|×)\s*(\d+)\b/i;
+    // A line holding only a bare web address (optional list marker in front, optional count after).
+    const bareLineRe = /^\s*(?:[-*•]\s+|\d+[.)]\s+)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?:[/?#][^\s<>"'`]*)?)(\s+(?:[-–:]|x|×)\s*\d+)?\s*$/i;
+    // File names look like addresses ("report.txt"), so these endings are never read as a bare link.
+    const fileNameRe = /^[^/?#]+\.(?:txt|pdf|docx?|xlsx?|csv|pptx?|png|jpe?g|gif|webp|svg|mp4|mov|zip|rar|html?|php|js|css|json)$/i;
+    const addLink = (rawLink, rest) => {
+      const link = rawLink.replace(/[.,;:!?)\]}]+$/, '');
+      if (!current) { unassigned.push(link); return; }
+      const key = U.normalizeLink(link);
+      const count = countRe.exec(rest || '');
+      if (current.seen.has(key)) current.duplicates.push(link);
+      else {
+        current.seen.add(key);
+        current.links.push(link);
+        current.counts.push(count ? Math.max(1, Number(count[1])) : 1);
+      }
+    };
     const sections = new Map();
     const unassigned = [];
     let current = null;
     String(text || '').split(/\r?\n/).forEach((line) => {
+      const bare = !/##|:\/\/|\bwww\./i.test(line) && bareLineRe.exec(line);
+      if (bare && !fileNameRe.test(bare[1])) { addLink(bare[1], bare[2] || ''); return; }
       tokenRe.lastIndex = 0;
       let m;
       while ((m = tokenRe.exec(line)) !== null) {
@@ -137,16 +157,7 @@ const U = {
           current.mentions += 1;
           if (m[3]) current.typed = (current.typed || 0) + Number(m[3]);
         } else if (m[4]) {
-          const link = m[4].replace(/[.,;:!?)\]}]+$/, '');
-          if (!current) { unassigned.push(link); continue; }
-          const key = U.normalizeLink(link);
-          const count = countRe.exec(line.slice(m.index + m[0].length));
-          if (current.seen.has(key)) current.duplicates.push(link);
-          else {
-            current.seen.add(key);
-            current.links.push(link);
-            current.counts.push(count ? Math.max(1, Number(count[1])) : 1);
-          }
+          addLink(m[4], line.slice(m.index + m[0].length));
         }
       }
     });
