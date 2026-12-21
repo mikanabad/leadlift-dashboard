@@ -70,7 +70,7 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
 - Always-visible overview charts: daily hours with an average line, department hours per member, employee ranking with a "Low hours" flag, and key-code usage with task names
 - Click any employee to see their daily hours, task breakdown and report history; click a date or its **View report** button to see the key-task summary before the full report text
 - **Departments & teams** page (same as the Owner's): add departments, create teams, and set each team's leader and members
-- Key codes grouped by department, then category (On-page Team 49, Google & Reputation Management 28, Citation Team none yet). Add or edit codes with a department (or "All departments"), category, optional reference time and proof. Admins never set points
+- Key codes grouped by department, then category (On-page Team 49, Google & Reputation Management 28, Citation Team 1: ##live-links). Add or edit codes with a department (or "All departments"), category, optional reference time and proof. Admins never set points
 - A compact table of all reports, searchable by employee and key code, plus **Export CSV**; long report text is opened from the employee's dated report history
 - Week navigation to look at past weeks
 

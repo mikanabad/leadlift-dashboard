@@ -113,12 +113,14 @@ const TASK_CODES = [
   { department: 'Google & Reputation Management', category: 'GMB Support', code: '##gmb-owner-review', label: 'GMB Owner\'s Review' },
   { department: 'Google & Reputation Management', category: 'Marketplace', code: '##facebook-marketplace', label: 'Facebook Marketplace Task' },
 
-  /* Citation Team: key codes to be provided. */
+  /* Citation Team: more key codes to be provided. Points: none yet, the Owner sets them. */
+  { department: 'Citation Team', category: 'Citation Profiles', code: '##live-links', label: 'Live links', points: 0 },
 ];
 
 /* Per-task reference estimates from the supplied production table. */
 /* Reference time, expected tasks per hour and proof, from the task sheet. Information only: not points. */
 const TASK_CODE_REFERENCE = {
+  '##live-links': { ratePerHour: 7, referenceMinutes: 7.5, proof: 'Live URL' },
   '##chatgpt-logo': { ratePerHour: 20, referenceMinutes: 3, proof: 'logo-link' },
   '##buy-phone-to-cheapconnect': { ratePerHour: 30, referenceMinutes: 2, proof: 'BRAND NAME' },
   '##cloudways-file-permissions': { ratePerHour: 60, referenceMinutes: 1, proof: 'domain' },
@@ -174,7 +176,7 @@ const TASK_CODES_BUILT_IN = TASK_CODES.slice();
 const DEFAULT_TASK_CODES = TASK_CODES.map((task) => {
   const reference = TASK_CODE_REFERENCE[task.code];
   return reference
-    ? { ...task, ...reference, referenceHours: reference.referenceMinutes / 60, points: reference.referenceMinutes }
+    ? { ...task, ...reference, referenceHours: reference.referenceMinutes / 60, points: task.points ?? reference.referenceMinutes }
     : { ...task, points: 0 };
 });
 
@@ -192,8 +194,7 @@ const DEMO_CODE_POOLS = {
     '##analytics-search-console-connected', '##cloudways-application-created', '##domain-connected-to-cloudways',
     '##update-error-site-plugins', '##wp-dashboard-reconnection', '##cloudflare', '##namesilo',
   ],
-  // Citation Team has no key codes yet, so its demo reports have hours and notes only.
-  'Citation Team': [],
+  'Citation Team': ['##live-links'],
   'Google & Reputation Management': TASK_CODES
     .filter((task) => task.department === 'Google & Reputation Management').map((task) => task.code),
 };

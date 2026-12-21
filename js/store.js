@@ -537,7 +537,7 @@ const Store = (() => {
             // Realistic workload: task reference time fills roughly 70–98% of the hours logged.
             const timed = pool.filter((code) => TASK_CODE_REFERENCE[code]);
             const targetMinutes = Math.round(hours * 4) / 4 * 60 * (0.7 + rand() * 0.28);
-            const n = 2 + Math.floor(rand() * 3);
+            const n = Math.min(timed.length, 2 + Math.floor(rand() * 3));
             while (tasks.length < n) {
               const code = timed[Math.floor(rand() * timed.length)];
               if (!tasks.find((t) => t.code === code)) tasks.push({ code, qty: 1 });
@@ -676,15 +676,15 @@ const Store = (() => {
     initializeDemoTaskPoints();
     assignCodeDepartments();
     if (ls.get(KEYS.users) == null) seed();
-    // One-time refresh of demo reports (v4: each department uses only its own key codes). Reports employees added stay.
-    if (ls.get('ll_demo_version') !== '4') {
+    // One-time refresh of demo reports (v5: each department uses only its own key codes; Citation uses ##live-links). Reports employees added stay.
+    if (ls.get('ll_demo_version') !== '5') {
       const seeded = (r) => r.demoScenario || (!r.updatedAt && demoEmployeeList().some((u) => u.id === r.userId)
         && r.createdAt === U.parse(r.startDate).getTime() + 18 * 3600 * 1000);
       const keep = reports().filter((r) => !seeded(r));
       const demoUsers = demoEmployeeList().filter((u) => getUser(u.id));
       saveReports([...keep, ...generateDemoReports(demoUsers).filter((r) => !keep.some((k) => k.userId === r.userId
         && reportDays(k).some((d) => reportDays(r).includes(d))))]);
-      ls.set('ll_demo_version', '4');
+      ls.set('ll_demo_version', '5');
     }
     ensureDemoOwner();
     ensureDemoEmployees();
