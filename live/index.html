@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Leadlift Media Dashboard · Live test</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css?v=live-3">
+</head>
+<body>
+
+  <!-- ============ LOGIN / SIGN UP ============ -->
+  <div id="boot" class="boot" role="status"><div class="boot-spinner" aria-hidden="true"></div><span>Loading the dashboard…</span></div>
+
+  <section id="auth-view" class="view">
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <img class="auth-brand-logo" src="assets/leadlift-logo.png" alt="Leadlift Media logo">
+        <p class="company-quote">“Performance-driven lead generation, built to scale”</p>
+        <h1>Your work matters.<br><span class="accent">Keep moving forward.</span></h1>
+        <p class="muted">Every report is a record of your progress. Log your hours, share what you accomplished, and keep building great work together.</p>
+        <ul class="feature-list">
+          <li><span>★</span> Your effort deserves to be seen</li>
+          <li><span>✓</span> Small steps add up</li>
+          <li><span>↗</span> Your work helps the team grow</li>
+        </ul>
+      </div>
+
+      <div class="auth-card">
+        <div class="tabs">
+          <button type="button" data-tab="login" class="active">Log in</button>
+          <button type="button" data-tab="signup">Sign up</button>
+        </div>
+
+        <!-- Login -->
+        <form id="login-form" class="auth-form" novalidate>
+          <label class="field"><span>Email</span><input type="email" name="email" placeholder="you@leadlift.com" required autocomplete="email"></label>
+          <label class="field"><span>Password</span><input type="password" name="password" placeholder="••••••••" required autocomplete="current-password"></label>
+          <p class="form-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Log in</button>
+        </form>
+
+        <!-- Sign up -->
+        <form id="signup-form" class="auth-form" novalidate hidden>
+          <label class="field"><span>Full name</span><input type="text" name="name" placeholder="Juan Dela Cruz" required autocomplete="name"></label>
+          <label class="field"><span>Email</span><input type="email" name="email" placeholder="you@leadlift.com" required autocomplete="email"></label>
+          <div class="form-row form-row-2">
+            <label class="field"><span>Password</span><input type="password" name="password" placeholder="Min. 8 characters" required autocomplete="new-password"></label>
+            <label class="field"><span>Confirm</span><input type="password" name="confirm" placeholder="Repeat password" required autocomplete="new-password"></label>
+          </div>
+          <label class="field" id="field-dept"><span>Department</span><select name="dept" id="signup-dept"></select></label>
+          <label class="field" id="field-start-date"><span>Start date at company</span><input type="date" name="startDate" id="signup-start-date" required></label>
+          <div class="field" id="field-employment">
+            <span>Employment type</span>
+            <div class="seg seg-full" id="signup-employment"></div>
+          </div>
+          <label class="field" id="field-after-training" hidden><span>After the 2-week trainee phase, becomes</span>
+            <select name="afterTraining"><option value="full-time">Full-time</option><option value="part-time">Part-time</option></select>
+          </label>
+          <p class="field-hint" id="trainee-hint" hidden></p>
+          <p class="form-error" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Create account</button>
+        </form>
+
+        <p class="live-note">Live test version: your account and reports are saved online. New accounts start as Employees; the Owner sets roles.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARDS (rendered by JS) ============ -->
+  <section id="admin-view" class="view" hidden></section>
+  <section id="employee-view" class="view" hidden></section>
+  <section id="owner-view" class="view" hidden></section>
+
+  <div id="modal-root"></div>
+  <div id="toast-root"></div>
+
+  <!-- Load order matters: config → helpers → data → UI → screens → app -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js?v=live-3"></script>
+  <script src="js/data.js?v=live-3"></script>
+  <script src="js/utils.js?v=live-3"></script>
+  <script src="js/store.js?v=live-3"></script>
+  <script src="js/ui.js?v=live-3"></script>
+  <script src="js/auth.js?v=live-3"></script>
+  <script src="js/admin.js?v=live-3"></script>
+  <script src="js/employee.js?v=live-3"></script>
+  <script src="js/owner.js?v=live-3"></script>
+  <script src="js/app.js?v=live-3"></script>
+</body>
+</html>
