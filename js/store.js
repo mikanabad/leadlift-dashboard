@@ -1,180 +1,228 @@
 /* =========================================================
-   Data layer (browser localStorage)
+   Data layer (live: Supabase)
    ---------------------------------------------------------
-   DEMO ONLY: everything is saved in this browser. To share
-   data between real users, replace these functions with
-   calls to your own backend / database (e.g. Firebase,
-   Supabase, or a Node/Express API). The rest of the app
-   only talks to `Store`, so this is the one file to swap.
+   On sign-in, Store.load() reads everything this person is
+   allowed to see into memory. The screens read from that copy,
+   so they stay fast and unchanged. Every change updates the
+   copy at once and is saved to Supabase in the background.
+   If a save fails, a message shows and the data is reloaded
+   from Supabase, so the screen never shows something unsaved.
+
+   Who may see or change what is enforced by the database
+   (see supabase/setup.sql), not by this file.
    ========================================================= */
 
 const Store = (() => {
-  const KEYS = {
-    users: 'll_users',
-    reports: 'll_reports',
-    session: 'll_session',
-    taskCodes: 'll_task_codes',
-    departments: 'll_departments',
-    teams: 'll_teams',
-    settings: 'll_settings',
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true },
+  });
+
+  // customTaskMode: how employees' own tasks count ('exclude' = time left out of performance, 'points' = 1 point per minute).
+  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true, showPointsToEmployees: true, customTaskMode: 'exclude' };
+  const cache = {
+    me: null, users: [], departments: [], teams: [], taskCodes: [], reports: [], settings: { ...DEFAULT_SETTINGS },
   };
 
-  // Falls back to memory if localStorage is blocked (some previews / private modes).
-  const mem = {};
-  const ls = {
-    get(k) { try { return localStorage.getItem(k); } catch { return mem[k] ?? null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch { mem[k] = v; } },
-    del(k) { try { localStorage.removeItem(k); } catch { delete mem[k]; } },
-  };
-  const read = (k, fallback) => {
-    const raw = ls.get(k);
-    if (raw == null) return fallback;
-    try { return JSON.parse(raw); } catch { return fallback; }
-  };
-  const write = (k, v) => ls.set(k, JSON.stringify(v));
+  /* ---------- Converting between database rows and the app's objects ---------- */
+  const num = (v, fallback = 0) => (v == null || v === '' || Number.isNaN(Number(v)) ? fallback : Number(v));
+  const time = (v) => (v ? new Date(v).getTime() : Date.now());
 
-  /* Simple string hash — NOT real security. Use bcrypt/argon2 on a server in production. */
-  function hash(str) {
-    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  function userFromRow(row, pay) {
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      role: row.role,
+      dept: row.dept || null,
+      startDate: row.start_date || null,
+      employmentType: row.employment_type || (row.role === 'employee' ? 'full-time' : undefined),
+      afterTraining: row.after_training || undefined,
+      targetPointsPerHour: num(row.target_points_per_hour, 60),
+      hourlyWage: pay ? num(pay.hourly_wage) : undefined,
+      bonusRate: pay ? num(pay.bonus_rate) : undefined,
+      profilePhoto: row.profile_photo || undefined,
+      createdAt: time(row.created_at),
+    };
   }
-  const hashPassword = (p) => hash(`leadlift::${p}`);
+  const reportFromRow = (row) => ({
+    id: row.id,
+    userId: row.user_id,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    hours: num(row.hours),
+    tasks: Array.isArray(row.tasks) ? row.tasks : [],
+    notes: row.notes || '',
+    createdAt: time(row.created_at),
+    updatedAt: row.updated_at ? time(row.updated_at) : undefined,
+  });
+  const reportToRow = (r) => ({
+    id: r.id,
+    user_id: r.userId,
+    start_date: r.startDate,
+    end_date: r.endDate || r.startDate,
+    hours: r.hours,
+    tasks: r.tasks || [],
+    notes: r.notes || '',
+  });
+  const codeFromRow = (row) => ({
+    code: row.code,
+    label: row.label,
+    department: row.department || '',
+    category: row.category || '',
+    referenceMinutes: row.reference_minutes == null ? null : num(row.reference_minutes),
+    referenceHours: row.reference_minutes == null ? null : num(row.reference_minutes) / 60,
+    ratePerHour: row.rate_per_hour == null ? null : num(row.rate_per_hour),
+    proof: row.proof || '',
+    points: num(row.points),
+    sortOrder: num(row.sort_order, 1000),
+  });
+  const codeToRow = (t) => ({
+    code: t.code,
+    label: t.label,
+    department: t.department || '',
+    category: t.category || '',
+    reference_minutes: t.referenceMinutes == null ? null : t.referenceMinutes,
+    rate_per_hour: t.ratePerHour == null ? null : t.ratePerHour,
+    proof: t.proof || '',
+  });
+
+  /* ---------- Loading ---------- */
+  const must = ({ data, error }) => { if (error) throw error; return data; };
+
+  function syncTaskCodes(list) {
+    TASK_CODES.splice(0, TASK_CODES.length, ...list);
+    Object.keys(TASK_CODE_MAP).forEach((code) => delete TASK_CODE_MAP[code]);
+    TASK_CODES.forEach((task) => { TASK_CODE_MAP[task.code] = task; });
+  }
+
+  /** Reads everything the signed-in person may see. Returns false if nobody is signed in. */
+  async function load() {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) { cache.me = null; return false; }
+    const uid = session.user.id;
+
+    const [profiles, departments, teams, members, codes, settingsRows, ownReports] = await Promise.all([
+      db.from('profiles').select('*').then(must),
+      db.from('departments').select('name, sort_order').order('sort_order').then(must),
+      db.from('teams').select('*').order('created_at').then(must),
+      db.from('team_members').select('*').then(must),
+      db.from('key_codes').select('*').order('sort_order').order('code').then(must),
+      db.from('settings').select('*').then(must),
+      db.from('reports').select('*').order('start_date', { ascending: false }).then(must),
+    ]);
+    const me = profiles.find((p) => p.id === uid);
+    if (!me) throw new Error('Your profile was not found. Ask the Owner to check your account.');
+
+    // Wages and bonus % are readable by the Owner only (the database returns nothing to others).
+    const pay = me.role === 'owner' ? await db.from('compensation').select('*').then(must) : [];
+    const payFor = (id) => pay.find((p) => p.user_id === id);
+
+    // Employees: teammates' report totals for the Team board (no notes).
+    let teammateReports = [];
+    if (me.role === 'employee') {
+      teammateReports = (await db.rpc('team_reports').then(must)).map((row) => ({ ...row, notes: '' }));
+    }
+
+    cache.users = profiles.map((row) => userFromRow(row, payFor(row.id)));
+    cache.me = cache.users.find((u) => u.id === uid);
+    cache.departments = departments.map((d) => d.name);
+    cache.teams = teams.map((t) => ({
+      id: t.id,
+      name: t.name,
+      department: t.department,
+      leaderId: t.leader_id || '',
+      memberIds: members.filter((m) => m.team_id === t.id).map((m) => m.user_id),
+    }));
+    cache.taskCodes = codes.map(codeFromRow);
+    syncTaskCodes(cache.taskCodes);
+    cache.settings = { ...DEFAULT_SETTINGS };
+    settingsRows.forEach((row) => { cache.settings[row.key] = row.value; });
+    cache.reports = [...ownReports, ...teammateReports].map(reportFromRow);
+    return true;
+  }
+
+  /* ---------- Saving (in the background) ---------- */
+  let pending = 0;
+  async function save(label, run) {
+    pending += 1;
+    try {
+      const result = await run();
+      if (result && result.error) throw result.error;
+      return result;
+    } catch (error) {
+      console.error(`Save failed: ${label}`, error);
+      const reason = String(error.message || error).replace(/[.\s]+$/, '');
+      UI.toast(`Couldn't save ${label}: ${reason}. Showing the saved data again.`, 'error');
+      try { await load(); } catch (e) { console.error(e); }
+      if (typeof App !== 'undefined') App.refresh();
+      return null;
+    } finally {
+      pending -= 1;
+    }
+  }
+  // Warn before closing the page while a save is still on its way.
+  window.addEventListener('beforeunload', (event) => {
+    if (pending > 0) { event.preventDefault(); event.returnValue = ''; }
+  });
+
+  /* ---------- Session (Supabase Auth) ---------- */
+  const auth = db.auth;
+  const currentUser = () => (cache.me ? cache.users.find((u) => u.id === cache.me.id) || cache.me : null);
+  async function signIn(email, password) {
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    await load();
+  }
+  async function signUp({ name, email, password, dept, startDate, employmentType, afterTraining }) {
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: window.location.origin + window.location.pathname,
+        data: { name, dept, start_date: startDate, employment_type: employmentType, after_training: afterTraining },
+      },
+    });
+    if (error) throw error;
+    if (!data.session) return { needsConfirmation: true };
+    await load();
+    return { needsConfirmation: false };
+  }
+  async function signOut() {
+    await db.auth.signOut();
+    Object.assign(cache, { me: null, users: [], teams: [], reports: [] });
+  }
+  async function signupDepartments() {
+    const { data, error } = await db.rpc('signup_departments');
+    if (error) throw error;
+    return data || [];
+  }
 
   /* ---------- Users ---------- */
-  const users = () => read(KEYS.users, []);
-  const saveUsers = (list) => write(KEYS.users, list);
-  const getUser = (id) => users().find((u) => u.id === id);
-  const findUserByEmail = (email) => users().find((u) => u.email === email.trim().toLowerCase());
-  const departments = () => read(KEYS.departments, APP_CONFIG.departments.slice());
-  const teams = () => read(KEYS.teams, []);
-  function addUser(u) {
-    const list = users();
-    list.push(u);
-    saveUsers(list);
-    return u;
-  }
+  const users = () => cache.users;
+  const getUser = (id) => cache.users.find((u) => u.id === id);
+  const findUserByEmail = (email) => cache.users.find((u) => u.email === String(email).trim().toLowerCase());
 
   function updateUserProfilePhoto(userId, photo) {
     if (typeof photo !== 'string' || photo.length > 600000
       || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo)) return false;
-    const list = users();
-    const index = list.findIndex((user) => user.id === userId);
-    if (index < 0) return false;
-    list[index] = { ...list[index], profilePhoto: photo };
-    saveUsers(list);
+    const user = getUser(userId);
+    if (!user) return false;
+    user.profilePhoto = photo;
+    save('your photo', () => db.from('profiles').update({ profile_photo: photo }).eq('id', userId).select('id').single());
     return true;
   }
 
-  function ensureDemoOwner() {
-    if (users().some((user) => user.role === 'owner')) return;
-    addUser({
-      id: 'u_owner',
-      name: 'Sir Swen',
-      email: 'swen@leadlift.com',
-      password: hashPassword('swen123'),
-      role: 'owner',
-      dept: null,
-      createdAt: Date.now(),
+  function updateEmployeeBonusSettings(userId, settings) {
+    const user = getUser(userId);
+    if (!user || user.role !== 'employee') return false;
+    user.targetPointsPerHour = Number(settings.targetPointsPerHour) || 0;
+    user.hourlyWage = Number(settings.hourlyWage) || 0;
+    user.bonusRate = Number(settings.bonusRate) || 0;
+    save(`${user.name}'s settings`, async () => {
+      must(await db.from('profiles').update({ target_points_per_hour: user.targetPointsPerHour }).eq('id', userId).select('id').single());
+      return db.from('compensation').upsert({ user_id: userId, hourly_wage: user.hourlyWage, bonus_rate: user.bonusRate });
     });
-  }
-
-  /** One shared Team Lead account per department. Every team lead of that department signs in with it. */
-  function demoTeamLeadList() {
-    const pass = hashPassword('tl123');
-    return [
-      { id: 'u_admin', name: 'On-page Team Lead', email: 'tl-onpage@leadlift.com', password: pass, role: 'admin', dept: 'On-page Team' },
-      { id: 'u_tl_citation', name: 'Citation Team Lead', email: 'tl-citation@leadlift.com', password: pass, role: 'admin', dept: 'Citation Team' },
-      { id: 'u_tl_grm', name: 'G&RM Team Lead', email: 'tl-grm@leadlift.com', password: pass, role: 'admin', dept: 'Google & Reputation Management' },
-    ];
-  }
-
-  /** The Team Lead account of a department, if there is one. */
-  function teamLeadFor(dept) {
-    return users().find((user) => user.role === 'admin' && user.dept === dept) || null;
-  }
-
-  /**
-   * One-time: the old company-wide Admin account becomes the On-page Team Lead account,
-   * and each built-in department gets its Team Lead account. A Team Lead with no department is
-   * given the first department that has no Team Lead yet.
-   */
-  function ensureDemoTeamLeads() {
-    if (ls.get('ll_team_leads') === '1') return;
-    let list = users().map((user) => (user.id === 'u_admin' && user.email === 'admin@leadlift.com'
-      ? { ...user, ...demoTeamLeadList()[0], createdAt: user.createdAt || Date.now() } : user));
-    demoTeamLeadList().forEach((lead) => {
-      if (!list.some((user) => user.id === lead.id || (user.role === 'admin' && user.dept === lead.dept)
-        || user.email === lead.email)) list.push({ ...lead, createdAt: Date.now() });
-    });
-    list = list.map((user) => {
-      if (user.role !== 'admin' || user.dept) return user;
-      const free = departments().find((d) => !list.some((other) => other.role === 'admin' && other.dept === d));
-      return free ? { ...user, dept: free } : user;
-    });
-    saveUsers(list);
-    ls.set('ll_team_leads', '1');
-  }
-
-  function demoEmployeeList() {
-    const demoPass = hashPassword('demo123');
-    return [
-      { id: 'u_maria', name: 'Maria Santos', email: 'maria@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2021-02-01', base: 7.5, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-      { id: 'u_john', name: 'John Reyes', email: 'john@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2024-06-03', base: 6.5, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-      { id: 'u_sofia', name: 'Sofia Reyes', email: 'sofia@leadlift.com', password: demoPass, role: 'employee', dept: 'On-page Team', startDate: '2025-01-13', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'part-time' },
-      { id: 'u_angela', name: 'Angela Cruz', email: 'angela@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2020-06-15', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-      { id: 'u_mark', name: 'Mark Dela Rosa', email: 'mark@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2023-08-21', base: 7.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-      { id: 'u_paolo', name: 'Paolo Garcia', email: 'paolo@leadlift.com', password: demoPass, role: 'employee', dept: 'Citation Team', startDate: '2022-04-04', base: 7, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-      { id: 'u_carla', name: 'Carla Mendoza', email: 'carla@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2021-09-06', base: 7.25, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-      { id: 'u_rafael', name: 'Rafael Bautista', email: 'rafael@leadlift.com', password: demoPass, role: 'employee', dept: 'Google & Reputation Management', startDate: '2024-02-19', base: 6.75, targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10, employmentType: 'full-time' },
-    ];
-  }
-
-  function ensureDemoEmployees() {
-    const demoList = demoEmployeeList();
-    const existing = users();
-    const missing = demoList.filter((demo) => !existing.some((user) => user.id === demo.id
-      || user.email === demo.email));
-    let changed = missing.length > 0;
-    const next = existing.map((user) => {
-      const demo = demoList.find((item) => item.id === user.id);
-      if (!demo || user.role !== 'employee') return user;
-      const updated = { ...user };
-      ['targetPointsPerHour', 'hourlyWage', 'bonusRate', 'startDate', 'employmentType'].forEach((key) => {
-        if (updated[key] == null) {
-          updated[key] = demo[key];
-          changed = true;
-        }
-      });
-      const oldTarget = demo.dept === 'On-page Team' ? 0.5 : 1.5;
-      if (updated.targetPointsPerHour === oldTarget) {
-        updated.targetPointsPerHour = demo.targetPointsPerHour;
-        changed = true;
-      }
-      return updated;
-    });
-    missing.forEach(({ base, ...demo }) => next.push({ ...demo, createdAt: Date.now() }));
-    if (changed) saveUsers(next);
-
-    const currentReports = reports();
-    const newReports = missing.filter((user) => !currentReports.some((report) => report.userId === user.id));
-    if (newReports.length) saveReports([...currentReports, ...generateDemoReports(newReports)]);
-  }
-
-  /* One-time move of older saved accounts to the $3 starting wage.
-     Runs once per browser, so wages the owner sets afterwards are kept. */
-  function migrateStartingWages() {
-    if (ls.get('ll_wage_migration') === '1') return;
-    const wage = APP_CONFIG.defaultHourlyWage;
-    const next = users().map((user) => (user.role === 'employee' ? { ...user, hourlyWage: wage } : user));
-    saveUsers(next);
-    ls.set('ll_wage_migration', '1');
+    return true;
   }
 
   /* ---------- Employment type (Full-time / Part-time / Trainee) ---------- */
@@ -186,7 +234,7 @@ const Store = (() => {
     return U.toISO(U.addDays(U.parse(user.startDate), APP_CONFIG.traineeDays));
   }
 
-  /** Current employment for display: works even before the stored type is updated. */
+  /** Current employment: a trainee becomes their after-training type once the 2 weeks are over. */
   function employment(user) {
     const after = user.afterTraining === 'part-time' ? 'part-time' : 'full-time';
     if (user.employmentType === 'trainee') {
@@ -203,20 +251,9 @@ const Store = (() => {
     return { type, label: typeLabel(type), isTrainee: false };
   }
 
-  /** Saves the switch for trainees whose 2 weeks are over, and gives older accounts a type. */
-  function migrateEmploymentTypes() {
-    let changed = false;
-    const next = users().map((user) => {
-      if (user.role !== 'employee') return user;
-      if (!user.employmentType) { changed = true; return { ...user, employmentType: 'full-time' }; }
-      if (user.employmentType !== 'trainee') return user;
-      const current = employment(user);
-      if (current.isTrainee) return user;
-      changed = true;
-      return { ...user, employmentType: current.type, traineeCompletedOn: traineeEndDate(user) };
-    });
-    if (changed) saveUsers(next);
-  }
+  /* ---------- Departments and teams ---------- */
+  const departments = () => cache.departments.slice();
+  const teams = () => cache.teams;
 
   function teamNameFromLeader(leader) {
     const surname = leader.name.trim().split(/\s+/).pop();
@@ -237,97 +274,17 @@ const Store = (() => {
     return `${baseName} ${suffix}`;
   }
 
-  function migrateTeamNames() {
-    const list = teams();
-    const nameSets = new Map();
-    const leaderFor = (team) => users().find((user) => user.id === team.leaderId
-      && user.role === 'employee' && user.dept === team.department);
-    const reserve = (department, name) => {
-      if (!nameSets.has(department)) nameSets.set(department, new Set());
-      nameSets.get(department).add(name.toLowerCase());
-    };
-
-    list.filter((team) => !leaderFor(team)).forEach((team) => reserve(team.department, team.name));
-    let changed = false;
-    const next = list.map((team) => {
-      const leader = leaderFor(team);
-      if (!leader) return team;
-      const baseName = teamNameFromLeader(leader);
-      const names = nameSets.get(team.department) || new Set();
-      let name = baseName;
-      let suffix = 2;
-      while (names.has(name.toLowerCase())) {
-        name = `${baseName} ${suffix}`;
-        suffix += 1;
-      }
-      reserve(team.department, name);
-      if (team.name === name) return team;
-      changed = true;
-      return { ...team, name };
-    });
-    if (changed) write(KEYS.teams, next);
-  }
-
-  function createDemoTeams() {
-    const employeeList = users().filter((user) => user.role === 'employee');
-    return departments().flatMap((department, departmentIndex) => {
-      const members = employeeList.filter((user) => user.dept === department);
-      const preferredLeaderId = department === 'On-page Team' ? 'u_maria'
-        : department === 'Citation Team' ? 'u_angela'
-          : department === 'Google & Reputation Management' ? 'u_carla' : '';
-      const leader = members.find((user) => user.id === preferredLeaderId) || members[0];
-      if (!leader) return [];
-      return Array.from({ length: 1 }, (_, index) => ({
-        id: `demo-team-${departmentIndex + 1}-${index + 1}`,
-        name: index === 0 && leader ? teamNameFromLeader(leader) : `Team ${index + 1}`,
-        department,
-        leaderId: index === 0 && leader ? leader.id : '',
-        memberIds: index === 0 ? members.filter((user) => user.id !== (leader && leader.id)).map((user) => user.id) : [],
-      }));
-    });
-  }
-
-  function isLegacyDemoTeams(list) {
-    return list.length === APP_CONFIG.departments.length && APP_CONFIG.departments.every((department, index) => (
-      list.some((team) => team.id === `team-${index + 1}` && team.name === department
-        && team.department === department && !team.leaderId)
-    ));
-  }
-
-  function initializeOrganization() {
-    if (ls.get(KEYS.departments) == null) write(KEYS.departments, APP_CONFIG.departments.slice());
-    // Built-in departments added in later versions appear in browsers that already have saved data.
-    const missingDepartments = APP_CONFIG.departments.filter((d) => !departments().includes(d));
-    if (missingDepartments.length) write(KEYS.departments, [...departments(), ...missingDepartments]);
-    const storedTeams = ls.get(KEYS.teams);
-    if (storedTeams == null || isLegacyDemoTeams(teams())) write(KEYS.teams, createDemoTeams());
-    // Remove leftover empty placeholder teams ("Team 2" … "Team 5") from older demo data.
-    const cleaned = teams().filter((team) => !(String(team.id).startsWith('demo-team-')
-      && !team.leaderId && !(team.memberIds || []).length));
-    if (cleaned.length !== teams().length) write(KEYS.teams, cleaned);
-    // A built-in department with demo employees but no team yet gets its demo team.
-    if (ls.get(KEYS.teams) != null) {
-      const existing = teams();
-      const fresh = createDemoTeams().filter((team) => APP_CONFIG.departments.includes(team.department)
-        && !existing.some((item) => item.department === team.department)
-        && !existing.some((item) => item.id === team.id));
-      if (fresh.length) write(KEYS.teams, [...existing, ...fresh]);
-    }
-    migrateTeamNames();
-  }
-
   function addDepartment(name) {
     const department = name.trim();
     if (!department || departments().some((item) => item.toLowerCase() === department.toLowerCase())) return false;
-    write(KEYS.departments, [...departments(), department]);
+    cache.departments.push(department);
+    save(`the department "${department}"`, () => db.from('departments').insert({ name: department }));
     return true;
   }
 
   function saveTeam(team) {
-    const list = teams();
     const department = team.department;
     if (!departments().includes(department)) return false;
-
     const eligible = users().filter((user) => user.role === 'employee' && user.dept === department);
     const eligibleIds = new Set(eligible.map((user) => user.id));
     const leaderId = eligibleIds.has(team.leaderId) ? team.leaderId : '';
@@ -335,9 +292,9 @@ const Store = (() => {
     const memberIds = [...new Set(team.memberIds || [])].filter((id) => eligibleIds.has(id) && id !== leaderId);
     if (!leaderId || !name || !memberIds.length) return false;
 
-    const saved = { id: team.id || U.uid('team'), name, department, leaderId, memberIds };
+    const saved = { id: team.id || crypto.randomUUID(), name, department, leaderId, memberIds };
     const assignedIds = new Set([leaderId, ...memberIds]);
-    const next = list.map((item) => {
+    const next = cache.teams.map((item) => {
       if (item.id === saved.id) return saved;
       return {
         ...item,
@@ -345,140 +302,79 @@ const Store = (() => {
         memberIds: (item.memberIds || []).filter((id) => !assignedIds.has(id)),
       };
     });
-    if (!list.some((item) => item.id === saved.id)) next.push(saved);
-    write(KEYS.teams, next);
+    if (!cache.teams.some((item) => item.id === saved.id)) next.push(saved);
+    cache.teams = next;
+    save(`the team "${name}"`, () => db.rpc('save_team', {
+      p_id: saved.id, p_name: name, p_department: department, p_leader: leaderId, p_members: memberIds,
+    }));
     return saved;
   }
-
-  function updateEmployeeBonusSettings(userId, settings) {
-    const list = users();
-    const index = list.findIndex((user) => user.id === userId && user.role === 'employee');
-    if (index < 0) return false;
-    list[index] = {
-      ...list[index],
-      targetPointsPerHour: Number(settings.targetPointsPerHour) || 0,
-      hourlyWage: Number(settings.hourlyWage) || 0,
-      bonusRate: Number(settings.bonusRate) || 0,
-    };
-    saveUsers(list);
-    return true;
-  }
-
-  /* ---------- Settings (set by the Owner) ---------- */
-  // showPointsToEmployees: on, so employees testing the prototype see their points. The Owner can turn it off.
-  // customTaskMode: how employees' own tasks count ('exclude' = time left out of performance, 'points' = 1 point per minute).
-  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true, showPointsToEmployees: true, customTaskMode: 'exclude' };
-  const settings = () => ({ ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) });
-  const saveSettings = (patch) => write(KEYS.settings, { ...settings(), ...patch });
 
   /** The team an employee leads or belongs to, if any. */
   const teamFor = (userId) => teams().find((team) => team.leaderId === userId || (team.memberIds || []).includes(userId)) || null;
 
-  /* ---------- Session ---------- */
-  const getSession = () => read(KEYS.session, null);
-  const setSession = (userId) => write(KEYS.session, { userId, at: Date.now() });
-  const clearSession = () => ls.del(KEYS.session);
+  /* ---------- Settings (set by the Owner) ---------- */
+  const settings = () => ({ ...cache.settings });
+  function saveSettings(patch) {
+    Object.assign(cache.settings, patch);
+    save('the settings', () => db.from('settings').upsert(
+      Object.entries(patch).map(([key, value]) => ({ key, value })),
+    ));
+  }
 
   /* ---------- Reports ---------- */
-  const reports = () => read(KEYS.reports, []);
-  const saveReports = (list) => write(KEYS.reports, list);
-  function migrateReportKeyCodes() {
-    const list = reports();
-    let changed = false;
-    list.forEach((report) => {
-      if (!Array.isArray(report.tasks)) {
-        report.tasks = [];
-        changed = true;
-      }
-      if (!report.tasks.length && report.notes) {
-        const tasks = U.extractKeyCodes(report.notes);
-        if (tasks.length) {
-          report.tasks = tasks;
-          changed = true;
-        }
-      }
-    });
-    if (changed) saveReports(list);
-  }
+  const reports = () => cache.reports;
+  const isUuid = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id));
+
   function addReport(r) {
-    const list = reports();
-    list.push(r);
-    saveReports(list);
-    return r;
+    const report = { ...r, id: isUuid(r.id) ? r.id : crypto.randomUUID(), createdAt: r.createdAt || Date.now() };
+    cache.reports.push(report);
+    save('your report', () => db.from('reports').insert(reportToRow(report)).select('id').single());
+    return report;
   }
   function updateReport(id, patch) {
-    saveReports(reports().map((r) => (r.id === id ? { ...r, ...patch, updatedAt: Date.now() } : r)));
+    const report = cache.reports.find((r) => r.id === id);
+    if (!report) return;
+    Object.assign(report, patch, { updatedAt: Date.now() });
+    save('your report', () => db.from('reports').update(reportToRow(report)).eq('id', id).select('id').single());
   }
   function deleteReport(id) {
-    saveReports(reports().filter((r) => r.id !== id));
+    cache.reports = cache.reports.filter((r) => r.id !== id);
+    save('the deletion', () => db.from('reports').delete().eq('id', id));
   }
 
-  /* ---------- Task code reference ---------- */
-  function syncTaskCodes(list) {
-    TASK_CODES.splice(0, TASK_CODES.length, ...list);
-    Object.keys(TASK_CODE_MAP).forEach((code) => delete TASK_CODE_MAP[code]);
-    TASK_CODES.forEach((task) => { TASK_CODE_MAP[task.code] = task; });
-  }
-  const taskCodes = () => read(KEYS.taskCodes, DEFAULT_TASK_CODES);
-  function initializeDemoTaskPoints() {
-    const list = taskCodes();
-    let changed = false;
-    DEFAULT_TASK_CODES.forEach((defaultTask) => {
-      if (!list.some((task) => task.code === defaultTask.code)) {
-        list.push({ ...defaultTask });
-        changed = true;
-      }
-    });
-    list.forEach((task) => {
-      const reference = TASK_CODE_REFERENCE[task.code];
-      if (reference) {
-        const values = {
-          ratePerHour: reference.ratePerHour,
-          referenceMinutes: reference.referenceMinutes,
-          referenceHours: reference.referenceMinutes / 60,
-          proof: reference.proof,
-        };
-        Object.entries(values).forEach(([key, value]) => {
-          if (task[key] !== value) {
-            task[key] = value;
-            changed = true;
-          }
-        });
-        if (task.points == null || (task.points === 1 && reference.referenceMinutes !== 1)) {
-          task.points = reference.referenceMinutes;
-          changed = true;
-        }
-      } else if (task.points == null || (task.points === 1 && !task.referenceMinutes)) {
-        task.points = 0;
-        changed = true;
-      }
-    });
-    if (changed) {
-      write(KEYS.taskCodes, list);
-      syncTaskCodes(list);
-    }
+  /* ---------- Key codes ---------- */
+  const taskCodes = () => cache.taskCodes;
+
+  /** Key codes an employee may use: their department's, plus codes with no department. */
+  function taskCodesFor(user) {
+    const dept = user && user.dept;
+    return taskCodes().filter((task) => !task.department || task.department === dept);
   }
 
   function saveTaskCode(task, originalCode = '') {
-    const list = taskCodes();
+    const list = cache.taskCodes;
     if (originalCode && !list.some((item) => item.code === originalCode)) return false;
     if (list.some((item) => item.code === task.code && item.code !== originalCode)) return false;
     const index = originalCode ? list.findIndex((item) => item.code === originalCode) : -1;
-    if (index >= 0) list[index] = { ...list[index], ...task };
-    else list.push(task);
-    write(KEYS.taskCodes, list);
+    const next = index >= 0 ? { ...list[index], ...task } : { ...task, points: 0 };
+    if (index >= 0) list[index] = next; else list.push(next);
     syncTaskCodes(list);
+    const row = codeToRow(next);
+    save(`the key code ${next.code}`, () => (index >= 0
+      ? db.from('key_codes').update(row).eq('code', originalCode).select('code').single()
+      : db.from('key_codes').insert({ ...row, points: 0 }).select('code').single()));
     return true;
   }
 
   function saveTaskPoints(code, points) {
-    const list = taskCodes();
-    const task = list.find((item) => item.code === code);
+    const task = cache.taskCodes.find((item) => item.code === code);
     if (!task) return false;
-    // Points only. Reference time, tasks per hour and proof are reference information that admins manage.
-    task.points = Number(points) || 0;
-    write(KEYS.taskCodes, list);
-    syncTaskCodes(list);
+    const value = Number(points) || 0;
+    if (task.points === value) return true;
+    task.points = value;
+    syncTaskCodes(cache.taskCodes);
+    save(`points for ${code}`, () => db.from('key_codes').update({ points: value }).eq('code', code).select('code').single());
     return true;
   }
 
@@ -507,7 +403,6 @@ const Store = (() => {
       lines,
       mode,
       ownMinutes,
-      // Hours to leave out of performance (only in 'exclude' mode).
       excludedHours: mode === 'exclude' ? ownMinutes / 60 : 0,
       total: lines.reduce((sum, line) => sum + line.points, 0),
       unset: lines.filter((line) => !line.custom && line.qty > 0 && !line.each).length,
@@ -562,238 +457,14 @@ const Store = (() => {
     return Object.entries(map).map(([code, qty]) => ({ code, qty })).sort((a, b) => b.qty - a.qty);
   }
 
-  /* ---------- Demo data ---------- */
-  function generateDemoReports(people) {
-    let s = 20261219;
-    const rand = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-    const notes = [
-      'All tasks done, no blockers.',
-      'Waiting on client for logo files.',
-      'Two listings pending verification.',
-      'Fixed plugin conflict on one site.',
-      'Finished early and helped with QA.',
-      '',
-    ];
-
-    const today = U.today();
-    const thisWeek = U.weekStart(today);
-    const out = [];
-    people.forEach((p) => {
-      const pool = DEMO_CODE_POOLS[p.dept];
-      [-2, -1, 0].forEach((w) => {
-        const ws = U.addDays(thisWeek, w * 7);
-        let d = 0;
-        while (d < 7) {
-          const date = U.addDays(ws, d);
-          if (date > today) break;
-          const performanceDemoDay = p.id === 'u_maria' && w === 0 && d === 0;
-          if (!performanceDemoDay && rand() < 0.14) { d++; continue; } // day off
-          const canDouble = d < 6 && U.addDays(date, 1) <= today;
-          const days = performanceDemoDay ? 1 : canDouble && rand() < 0.22 ? 2 : 1;
-          const hours = performanceDemoDay ? 8 : days * (p.base + Math.round(rand() * 8) / 4 - 0.75);
-          const tasks = [];
-          if (performanceDemoDay) {
-            tasks.push(
-              { code: '##gbp-create-pending', qty: 30 },
-              { code: '##gbp-description', qty: 30 },
-              { code: '##gmb-address-updated', qty: 20 },
-            );
-          } else if (!pool.some((code) => TASK_CODE_REFERENCE[code])) {
-            // Department codes without a reference time: a few tasks with small quantities (or none at all).
-            const n = Math.min(pool.length, 1 + Math.floor(rand() * 3));
-            while (tasks.length < n) {
-              const code = pool[Math.floor(rand() * pool.length)];
-              if (!tasks.find((t) => t.code === code)) tasks.push({ code, qty: 1 + Math.floor(rand() * 12) });
-            }
-          } else {
-            // Realistic workload: task reference time fills roughly 70–98% of the hours logged.
-            const timed = pool.filter((code) => TASK_CODE_REFERENCE[code]);
-            const targetMinutes = Math.round(hours * 4) / 4 * 60 * (0.7 + rand() * 0.28);
-            const n = Math.min(timed.length, 2 + Math.floor(rand() * 3));
-            while (tasks.length < n) {
-              const code = timed[Math.floor(rand() * timed.length)];
-              if (!tasks.find((t) => t.code === code)) tasks.push({ code, qty: 1 });
-            }
-            const weights = tasks.map(() => 0.5 + rand());
-            const weightSum = weights.reduce((a, b) => a + b, 0);
-            tasks.forEach((task, i) => {
-              const minutes = TASK_CODE_REFERENCE[task.code].referenceMinutes;
-              task.qty = Math.max(1, Math.round((targetMinutes * weights[i] / weightSum) / minutes));
-            });
-          }
-          out.push({
-            id: U.uid('r'),
-            userId: p.id,
-            startDate: U.toISO(date),
-            endDate: U.toISO(U.addDays(date, days - 1)),
-            hours: Math.round(hours * 4) / 4,
-            tasks,
-            notes: demoProofNotes(tasks, performanceDemoDay
-              ? 'Demo performance scenario: estimated task time is 8 hours 10 minutes against 8 reported hours.'
-              : notes[Math.floor(rand() * notes.length)], d + p.id.length),
-            createdAt: date.getTime() + 18 * 3600 * 1000,
-            ...(performanceDemoDay ? { demoScenario: true } : {}),
-          });
-          d += days;
-        }
-      });
-    });
-    return out;
-  }
-
-  /** Demo report text with proof under each key code, so demo reports follow the proof rule. */
-  function demoProofNotes(tasks, note, seed) {
-    const lines = note ? [note, ''] : [];
-    tasks.forEach((task, i) => {
-      const site = `client-${(seed + i * 7) % 90 + 10}.example.com`;
-      lines.push(task.code, `https://${site}/${task.code.slice(2)}${task.qty > 1 ? ` - ${task.qty}` : ''}`, '');
-    });
-    return lines.join('\n').trim();
-  }
-
-  function ensureDemoPerformanceScenario() {
-    const userId = 'u_maria';
-    if (!getUser(userId)) return;
-    const weekStart = U.weekStart(U.today());
-    const weekKey = U.toISO(weekStart);
-    const scenarioId = `demo-performance-${weekKey}`;
-    const allReports = reports();
-    if (allReports.some((report) => report.id === scenarioId
-      || (report.userId === userId && report.demoScenario
-        && report.startDate <= U.toISO(U.addDays(weekStart, 6))
-        && (report.endDate || report.startDate) >= weekKey))) return;
-    const existing = allReports.filter((report) => report.userId === userId);
-    const seedNotes = new Set([
-      'All tasks done, no blockers.',
-      'Waiting on client for logo files.',
-      'Two listings pending verification.',
-      'Fixed plugin conflict on one site.',
-      'Finished early and helped with QA.',
-      '',
-    ]);
-    const seededReport = existing.find((report) => report.startDate >= weekKey
-      && report.startDate <= U.toISO(U.addDays(weekStart, 6))
-      && report.createdAt === U.parse(report.startDate).getTime() + 18 * 3600 * 1000
-      && [...seedNotes].some((note) => String(report.notes || '').startsWith(note)));
-    const scenario = {
-      hours: 8,
-      tasks: [
-        { code: '##gbp-create-pending', qty: 30 },
-        { code: '##gbp-description', qty: 30 },
-        { code: '##gmb-address-updated', qty: 20 },
-      ],
-      notes: '',
-      demoScenario: true,
-    };
-    scenario.notes = demoProofNotes(scenario.tasks, 'Demo performance scenario: estimated task time is 8 hours 10 minutes against 8 reported hours.', 3);
-    if (seededReport) {
-      saveReports(allReports.map((report) => (report.id === seededReport.id
-        ? { ...report, ...scenario, endDate: report.startDate, updatedAt: Date.now() } : report)));
-      return;
-    }
-    const usedDays = new Set(existing.flatMap((report) => reportDays(report)));
-    const availableDate = [...Array(7)].map((_, index) => U.toISO(U.addDays(weekStart, index)))
-      .find((date) => date <= U.toISO(U.today()) && !usedDays.has(date));
-    if (!availableDate) return;
-    addReport({
-      id: scenarioId,
-      userId,
-      startDate: availableDate,
-      endDate: availableDate,
-      ...scenario,
-      createdAt: U.parse(availableDate).getTime() + 18 * 3600 * 1000,
-    });
-  }
-
-  function seed() {
-    const people = [
-      { id: 'u_owner', name: 'Sir Swen', email: 'swen@leadlift.com', password: hashPassword('swen123'), role: 'owner', dept: null },
-      ...demoTeamLeadList(),
-      ...demoEmployeeList(),
-    ];
-    saveUsers(people.map(({ base, ...user }) => ({ ...user, createdAt: Date.now() })));
-    saveReports(generateDemoReports(people.filter((user) => user.role === 'employee')));
-  }
-
-  /** One-time: drop key codes named after a single platform (see RETIRED_TASK_CODES) from the saved list. */
-  function removeRetiredTaskCodes() {
-    if (ls.get('ll_retired_codes') === '1') return;
-    const list = taskCodes();
-    const kept = list.filter((task) => !RETIRED_TASK_CODES.includes(task.code));
-    if (kept.length !== list.length) {
-      write(KEYS.taskCodes, kept);
-      syncTaskCodes(kept);
-    }
-    ls.set('ll_retired_codes', '1');
-  }
-
-  /**
-   * One-time: give saved key codes their department, category and task name from the task sheet.
-   * Codes an admin added before departments existed get '' (usable by every department) until an admin picks one.
-   * Points are left exactly as they are.
-   */
-  function assignCodeDepartments() {
-    if (ls.get('ll_code_departments') === '1') return;
-    const list = taskCodes().map((task) => {
-      const builtIn = TASK_CODES_BUILT_IN.find((item) => item.code === task.code);
-      if (builtIn) return { ...task, department: builtIn.department, category: builtIn.category, label: builtIn.label };
-      return { ...task, department: task.department || '' };
-    });
-    write(KEYS.taskCodes, list);
-    syncTaskCodes(list);
-    ls.set('ll_code_departments', '1');
-  }
-
-  /** Key codes an employee may use: their department's, plus codes with no department. */
-  function taskCodesFor(user) {
-    const dept = user && user.dept;
-    return taskCodes().filter((task) => !task.department || task.department === dept);
-  }
-
-  function init() {
-    removeRetiredTaskCodes();
-    const savedCodes = ls.get(KEYS.taskCodes);
-    const codes = savedCodes == null ? DEFAULT_TASK_CODES : read(KEYS.taskCodes, DEFAULT_TASK_CODES);
-    if (savedCodes == null) write(KEYS.taskCodes, codes);
-    syncTaskCodes(codes);
-    initializeDemoTaskPoints();
-    assignCodeDepartments();
-    if (ls.get(KEYS.users) == null) seed();
-    // One-time refresh of demo reports (v6: demo report text carries proof under each key code). Reports employees added stay.
-    if (ls.get('ll_demo_version') !== '6') {
-      const seeded = (r) => r.demoScenario || (!r.updatedAt && demoEmployeeList().some((u) => u.id === r.userId)
-        && r.createdAt === U.parse(r.startDate).getTime() + 18 * 3600 * 1000);
-      const keep = reports().filter((r) => !seeded(r));
-      const demoUsers = demoEmployeeList().filter((u) => getUser(u.id));
-      saveReports([...keep, ...generateDemoReports(demoUsers).filter((r) => !keep.some((k) => k.userId === r.userId
-        && reportDays(k).some((d) => reportDays(r).includes(d))))]);
-      ls.set('ll_demo_version', '6');
-    }
-    ensureDemoOwner();
-    ensureDemoEmployees();
-    migrateStartingWages();
-    migrateEmploymentTypes();
-    initializeOrganization();
-    ensureDemoTeamLeads();
-    migrateReportKeyCodes();
-    ensureDemoPerformanceScenario();
-  }
-
-  function resetDemo() {
-    Object.values(KEYS).forEach((k) => ls.del(k));
-    write(KEYS.taskCodes, DEFAULT_TASK_CODES);
-    syncTaskCodes(DEFAULT_TASK_CODES);
-    initializeDemoTaskPoints();
-    seed();
-    initializeOrganization();
-    ls.set('ll_team_leads', '1');
-    ensureDemoPerformanceScenario();
-  }
+  /* The prototype's demo helpers have no job here. */
+  const init = () => {};
+  const resetDemo = () => {};
 
   return {
-    hashPassword, users, getUser, findUserByEmail, addUser, teamLeadFor, updateUserProfilePhoto,
+    db, auth, load, currentUser, signIn, signUp, signOut, signupDepartments, isSaving: () => pending > 0,
+    users, getUser, findUserByEmail, updateUserProfilePhoto,
     departments, addDepartment, teams, teamNameForLeader, saveTeam, updateEmployeeBonusSettings,
-    getSession, setSession, clearSession,
     reports, addReport, updateReport, deleteReport, reportDays,
     taskCodes, taskCodesFor, saveTaskCode, saveTaskPoints, reportPoints,
     estimateTaskMinutes,

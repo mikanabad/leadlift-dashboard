@@ -1,33 +1,31 @@
 /* =========================================================
-   Login / Sign-up (Team Lead + Employee)
+   Login / Sign-up (live: Supabase Auth)
+   ---------------------------------------------------------
+   Everyone signs up as an Employee. The Owner and the Team Lead
+   accounts (one per department) are set in the database (see supabase/setup.sql, last lines),
+   so nobody can give themselves a role from this page.
    ========================================================= */
-
 const Auth = {
   current() {
-    const s = Store.getSession();
-    return s ? Store.getUser(s.userId) || null : null;
+    return Store.currentUser();
   },
-
-  logout() {
-    Store.clearSession();
+  async logout() {
+    await Store.signOut();
+    this.showTab('login');
     App.route();
   },
-
   init() {
     const view = document.getElementById('auth-view');
     const loginForm = document.getElementById('login-form');
     const signupForm = document.getElementById('signup-form');
-
     this.renderDepartments();
     const signupStartDate = document.getElementById('signup-start-date');
     signupStartDate.max = U.toISO(U.today());
     document.getElementById('signup-employment').innerHTML = APP_CONFIG.employmentTypes.map((t, i) => `
       <label><input type="radio" name="employmentType" value="${t.id}" ${i === 0 ? 'checked' : ''}><span>${t.label}</span></label>`).join('');
-
     // Trainee: ask what they become after 2 weeks and show the date it happens.
     const syncTrainee = () => {
-      const isEmployee = signupForm.querySelector('input[name="role"]:checked').value === 'employee';
-      const isTrainee = isEmployee && signupForm.querySelector('input[name="employmentType"]:checked').value === 'trainee';
+      const isTrainee = signupForm.querySelector('input[name="employmentType"]:checked').value === 'trainee';
       document.getElementById('field-after-training').hidden = !isTrainee;
       const hint = document.getElementById('trainee-hint');
       hint.hidden = !isTrainee;
@@ -44,111 +42,95 @@ const Auth = {
         : `Trainee until ${U.fmtDate(U.addDays(ends, -1), { month: 'short', day: 'numeric', year: 'numeric' })}, then ${after} automatically from ${U.fmtDate(ends, { month: 'short', day: 'numeric' })}.`;
     };
     signupForm.addEventListener('change', (e) => {
-      if (['employmentType', 'afterTraining', 'startDate', 'role'].includes(e.target.name)) syncTrainee();
+      if (['employmentType', 'afterTraining', 'startDate'].includes(e.target.name)) syncTrainee();
     });
     signupStartDate.addEventListener('input', syncTrainee);
+    syncTrainee();
 
-    // Tabs
     view.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => this.showTab(btn.dataset.tab));
     });
 
-    // Role toggle on sign-up shows the right extra field
-    const syncSignupRole = () => {
-      const role = signupForm.querySelector('input[name="role"]:checked').value;
-      const isEmployee = role === 'employee';
-      // Employees and Team Leads both belong to a department.
-      document.getElementById('field-dept').hidden = role === 'owner';
-      document.getElementById('field-start-date').hidden = !isEmployee;
-      signupStartDate.required = isEmployee;
-      if (!isEmployee) signupStartDate.value = '';
-      document.getElementById('field-admin-code').hidden = role !== 'admin';
-      document.getElementById('field-employment').hidden = !isEmployee;
-      if (typeof syncTrainee === 'function') syncTrainee();
-    };
-    signupForm.querySelectorAll('input[name="role"]').forEach((r) => r.addEventListener('change', syncSignupRole));
-    syncSignupRole();
-
-    // Demo account shortcuts
-    view.querySelectorAll('[data-demo]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.showTab('login');
-        const [email, pass, role] = btn.dataset.demo.split('|');
-        loginForm.email.value = email;
-        loginForm.password.value = pass;
-        loginForm.querySelector(`input[name="role"][value="${role}"]`).checked = true;
-      });
-    });
-
-    loginForm.addEventListener('submit', (e) => {
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(loginForm);
-      const role = fd.get('role');
-      const user = Store.findUserByEmail(fd.get('email'));
-      if (!user || user.password !== Store.hashPassword(fd.get('password'))) {
-        return this.error(loginForm, 'Incorrect email or password.');
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const password = String(fd.get('password') || '');
+      if (!email || !password) return this.error(loginForm, 'Enter your email and password.');
+      this.busy(loginForm, true, 'Logging in…');
+      try {
+        await Store.signIn(email, password);
+        loginForm.reset();
+        this.error(loginForm, '');
+        App.route();
+        const user = Auth.current();
+        if (user) UI.toast(`Welcome back, ${user.name.split(' ')[0]}!`);
+      } catch (error) {
+        this.error(loginForm, this.message(error));
+      } finally {
+        this.busy(loginForm, false);
       }
-      if (user.role !== role) {
-        const roleName = user.role === 'owner' ? 'the Owner' : user.role === 'admin' ? `the ${user.dept} Team Lead account` : 'an Employee';
-        return this.error(loginForm, `This account is registered as ${roleName}. Switch the role above.`);
-      }
-      Store.setSession(user.id);
-      loginForm.reset();
-      this.error(loginForm, '');
-      App.route();
-      UI.toast(`Welcome back, ${user.name.split(' ')[0]}!`);
     });
 
-    signupForm.addEventListener('submit', (e) => {
+    signupForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(signupForm);
-      const name = fd.get('name').trim();
-      const email = fd.get('email').trim().toLowerCase();
-      const password = fd.get('password');
-      const role = fd.get('role');
+      const name = String(fd.get('name') || '').trim();
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const password = String(fd.get('password') || '');
       const dept = fd.get('dept');
       const startDate = fd.get('startDate');
       const employmentType = fd.get('employmentType') || 'full-time';
       const afterTraining = fd.get('afterTraining') === 'part-time' ? 'part-time' : 'full-time';
-
       if (name.length < 2) return this.error(signupForm, 'Please enter your full name.');
       if (!/^\S+@\S+\.\S+$/.test(email)) return this.error(signupForm, 'Please enter a valid email.');
-      if (password.length < 6) return this.error(signupForm, 'Password must be at least 6 characters.');
+      if (password.length < 8) return this.error(signupForm, 'Password must be at least 8 characters.');
       if (password !== fd.get('confirm')) return this.error(signupForm, 'Passwords do not match.');
-      if (Store.findUserByEmail(email)) return this.error(signupForm, 'An account with this email already exists.');
       if (!dept) return this.error(signupForm, 'Please choose your department.');
-      if (!Store.departments().includes(dept)) return this.error(signupForm, 'Please choose an available department.');
-      if (role === 'employee' && !startDate) return this.error(signupForm, 'Please choose your start date at the company.');
-      if (role === 'employee' && startDate > U.toISO(U.today())) return this.error(signupForm, 'Start date cannot be in the future.');
-      if (role === 'admin' && fd.get('adminCode').trim() !== APP_CONFIG.adminSignupCode) {
-        return this.error(signupForm, 'Invalid Team Lead access code.');
+      if (!startDate) return this.error(signupForm, 'Please choose your start date at the company.');
+      if (startDate > U.toISO(U.today())) return this.error(signupForm, 'Start date cannot be in the future.');
+      this.busy(signupForm, true, 'Creating account…');
+      try {
+        const result = await Store.signUp({
+          name, email, password, dept, startDate, employmentType,
+          afterTraining: employmentType === 'trainee' ? afterTraining : null,
+        });
+        signupForm.reset();
+        syncTrainee();
+        this.error(signupForm, '');
+        if (result.needsConfirmation) {
+          this.showTab('login');
+          this.error(loginForm, '');
+          UI.toast('Account created. Check your email for the confirmation link, then log in.');
+          return;
+        }
+        App.route();
+        UI.toast(`Account created. Welcome, ${name.split(' ')[0]}!`);
+      } catch (error) {
+        this.error(signupForm, this.message(error));
+      } finally {
+        this.busy(signupForm, false);
       }
-      // One shared Team Lead account per department: every team lead of that department uses it.
-      const existingLead = role === 'admin' && Store.teamLeadFor(dept);
-      if (existingLead) {
-        return this.error(signupForm, `${dept} already has its Team Lead account (${existingLead.email}). All ${dept} team leads share that login: ask your Owner for it.`);
-      }
-
-      const user = Store.addUser({
-        id: U.uid('u'),
-        name,
-        email,
-        password: Store.hashPassword(password),
-        role,
-        dept,
-        startDate: role === 'employee' ? startDate : null,
-        ...(role === 'employee' ? { employmentType, ...(employmentType === 'trainee' ? { afterTraining } : {}) } : {}),
-        ...(role === 'employee' ? { targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 } : {}),
-        createdAt: Date.now(),
-      });
-      if (user.employmentType === 'trainee') Store.init(); // switches it straight away if the 2 weeks are already over
-      Store.setSession(user.id);
-      signupForm.reset();
-      syncSignupRole();
-      this.error(signupForm, '');
-      App.route();
-      UI.toast(`Account created. Welcome, ${name.split(' ')[0]}!`);
     });
+  },
+
+  /** Plain-language versions of Supabase's error messages. */
+  message(error) {
+    const text = String((error && error.message) || error || '');
+    if (/invalid login credentials/i.test(text)) return 'Incorrect email or password.';
+    if (/email not confirmed/i.test(text)) return 'Confirm your email first: open the link we sent you, then log in.';
+    if (/already registered|already exists/i.test(text)) return 'An account with this email already exists. Log in instead.';
+    if (/rate limit|too many/i.test(text)) return 'Too many attempts. Wait a minute and try again.';
+    if (/failed to fetch|network/i.test(text)) return 'Can’t reach the server. Check your internet connection and try again.';
+    return text || 'Something went wrong. Please try again.';
+  },
+
+  busy(form, on, label = '') {
+    const button = form.querySelector('button[type="submit"]');
+    if (!button) return;
+    if (on) { button.dataset.label = button.textContent; button.textContent = label; }
+    else if (button.dataset.label) button.textContent = button.dataset.label;
+    button.disabled = on;
   },
 
   showTab(tab) {
@@ -158,11 +140,12 @@ const Auth = {
     document.getElementById('signup-form').hidden = tab !== 'signup';
   },
 
-  renderDepartments() {
+  async renderDepartments() {
     const select = document.getElementById('signup-dept');
     if (!select) return;
     const selected = select.value;
-    const departments = Store.departments();
+    let departments = [];
+    try { departments = await Store.signupDepartments(); } catch (error) { console.error(error); }
     select.innerHTML = '<option value="">Select department…</option>' +
       departments.map((department) => `<option value="${U.esc(department)}">${U.esc(department)}</option>`).join('');
     if (departments.includes(selected)) select.value = selected;

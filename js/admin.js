@@ -669,15 +669,7 @@ const Admin = {
         this.editTaskCode();
       } else if (t.dataset.editTaskCode) {
         this.editTaskCode(t.dataset.editTaskCode);
-      } else if (t.dataset.action === 'reset-demo') {
-        UI.confirm('Reset all accounts and reports back to the demo data? Anything added will be erased.', () => {
-          const me = this.user.id;
-          Store.resetDemo();
-          Store.setSession(Store.getUser(me) ? me : 'u_admin');
-          this.user = Store.getUser(Store.getSession().userId);
-          this.render();
-          UI.toast('Demo data restored.');
-        }, 'Reset');
+
       }
     });
 

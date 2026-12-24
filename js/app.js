@@ -24,6 +24,16 @@ const App = {
     else Employee.mount(user);
   },
 
+  /** Re-draws the open screen with the latest data (after a reload from Supabase). */
+  refresh() {
+    const user = Auth.current();
+    if (!user) { App.route(); return; }
+    const screen = user.role === 'admin' ? Admin : user.role === 'owner' ? Owner : Employee;
+    if (!screen.user || screen.user.id !== user.id) { App.route(); return; }
+    screen.user = user;
+    screen.render();
+  },
+
   async updateProfilePhoto(file) {
     const user = Auth.current();
     if (!user) {
@@ -84,8 +94,7 @@ const App = {
   },
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-  Store.init();
+document.addEventListener('DOMContentLoaded', async () => {
   Auth.init();
   document.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-action="profile-photo"]');
@@ -109,5 +118,29 @@ document.addEventListener('DOMContentLoaded', () => {
     new MutationObserver(() => requestAnimationFrame(revealActiveTab))
       .observe(document.getElementById(id), { childList: true });
   });
+  // Sign-in state: load the data for whoever is signed in, then show their dashboard.
+  const boot = document.getElementById('boot');
+  try {
+    await Store.load();
+  } catch (error) {
+    console.error(error);
+    UI.toast(`Couldn't load the dashboard: ${error.message || error}`, 'error');
+  }
+  if (boot) boot.hidden = true;
   App.route();
+
+  // Signed out in another tab, or the session expired: go back to the login screen.
+  Store.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' && document.getElementById('auth-view').hidden) {
+      setTimeout(() => App.route(), 0);
+    }
+  });
+  // Coming back to the tab after a while: fetch what changed (e.g. teammates' new reports).
+  let lastLoad = Date.now();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !Auth.current() || Store.isSaving()) return;
+    if (Date.now() - lastLoad < 60 * 1000) return;
+    lastLoad = Date.now();
+    try { await Store.load(); App.refresh(); } catch (error) { console.error(error); }
+  });
 });
