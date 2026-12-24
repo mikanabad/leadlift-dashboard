@@ -76,7 +76,7 @@ const UI = {
       <header class="topbar">
         <div class="brand"><img class="brand-logo" src="assets/leadlift-logo.png" alt="Leadlift Media"></div>
         <div class="topbar-right">
-
+          ${user.role === 'admin' ? '<button class="btn btn-ghost btn-sm" data-action="reset-demo">Reset demo data</button>' : ''}
           <div class="user-pill">
             <button type="button" class="avatar avatar-sm profile-photo-trigger" data-action="profile-photo" data-user-avatar="${U.esc(user.id)}" aria-label="Upload or change profile photo" title="Upload or change profile photo">
               ${this.avatarContent(user)}<span class="profile-photo-edit" aria-hidden="true">+</span>
