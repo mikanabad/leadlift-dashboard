@@ -124,7 +124,8 @@ const U = {
    * - Links above the first code are returned as `unassigned` and not counted.
    */
   parseReport(text) {
-    const tokenRe = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×|\s[-–:])\s*(\d+)\b)?|\b((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
+    // A count after a code (x40, - 40) is never part of a time ("- 1.5h", "- 45m" are times, see timeRe).
+    const tokenRe = /(^|[^#])##([a-z0-9]+(?:-[a-z0-9]+)*)(?![a-z0-9_-])(?:\s*(?:x|×|\s[-–:])\s*(\d+)(?![\d.,]*\s*(?:h|hrs?|hours?|m|mins?|minutes?)\b)\b)?|\b((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
     // A number after a link on the same line: " - 10", " x10", " × 10", " : 10".
     const countRe = /^\s+(?:[-–:]|x|×)\s*(\d+)\b/i;
     // A line holding only a bare web address (optional list marker in front, optional count after).
@@ -162,6 +163,9 @@ const U = {
           current = sections.get(code);
           current.mentions += 1;
           if (m[3]) current.typed = (current.typed || 0) + Number(m[3]);
+          // Own task: a time right after the code, like "##update-client-sheet 45m" or "- 1h 30m".
+          const minutes = U.parseMinutes(line.slice(m.index + m[0].length));
+          if (minutes) current.minutes = (current.minutes || 0) + minutes;
         } else if (m[4]) {
           addLink(m[4], line.slice(m.index + m[0].length));
         }
@@ -174,6 +178,30 @@ const U = {
       return { ...sec, qty, linkTotal, fromLinks, noProof: !fromLinks, mismatch: fromLinks && sec.typed != null && sec.typed !== linkTotal };
     });
     return { sections: list, tasks: list.map((sec) => ({ code: sec.code, qty: sec.qty })), unassigned };
+  },
+
+  /**
+   * Minutes from a time written right after a key code: "45m", "45 min", "1h", "1.5h", "1h 30m", "(2 hrs)".
+   * Returns 0 when the text doesn't start with a time.
+   */
+  parseMinutes(text) {
+    const m = /^\s*[-–:(]?\s*(?:(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|hours?)\b)?\s*(?:(\d+)\s*(?:m|mins?|minutes?)\b)?/i.exec(String(text || ''));
+    if (!m || (!m[1] && !m[2])) return 0;
+    const minutes = (m[1] ? Number(m[1].replace(',', '.')) * 60 : 0) + (m[2] ? Number(m[2]) : 0);
+    return minutes > 0 && minutes <= 24 * 60 ? Math.round(minutes) : 0;
+  },
+
+  /** "45 min", "1h 30m", "2h". */
+  fmtMinutes(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = Math.round(minutes % 60);
+    return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m} min`;
+  },
+
+  /** Words of a key code: "##update-client-sheet" → "Update client sheet". */
+  codeWords(code) {
+    const words = String(code || '').replace(/^##/, '').replace(/-/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
   },
 
   /** Same link written differently counts once: ignores https://, www., a trailing / and capitals in the site name. */

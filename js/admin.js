@@ -1,7 +1,10 @@
 /* =========================================================
-   Admin (Boss) screen
-   - Top performer per department for the selected week
-   - Department leaderboards
+   Team Lead screen (role id 'admin')
+   One shared account per department. A Team Lead sees only their own
+   department: its employees, reports, teams, team board and key codes,
+   whichever team they lead.
+   - Top performer in the department for the selected week
+   - Department leaderboard
    - Individual employee reports (click any employee)
    - All reports table with filters + CSV export
    ========================================================= */
@@ -10,26 +13,54 @@ const Admin = {
   user: null,
   week: null,
   page: 'overview',
-  filters: { dept: 'all', emp: 'all', q: '' },
+  filters: { emp: 'all', q: '' },
 
   mount(user) {
     this.user = user;
     if (!this.week) this.week = U.weekStart(U.today());
     this.page = 'overview';
+    this.filters = { emp: 'all', q: '' };
     const el = document.getElementById('admin-view');
     el.hidden = false;
     if (!el.dataset.bound) { this.bind(el); el.dataset.bound = '1'; }
     this.render();
   },
 
+  /** The Team Lead's department. Everything on this screen is limited to it. */
+  dept() {
+    return (this.user && this.user.dept) || '';
+  },
+
+  /** Employees of the Team Lead's department only. */
   employees() {
-    return Store.users().filter((u) => u.role === 'employee');
+    const dept = this.dept();
+    return Store.users().filter((u) => u.role === 'employee' && u.dept === dept);
+  },
+
+  /** True when a person belongs to this Team Lead's department. */
+  inDept(userId) {
+    const u = Store.getUser(userId);
+    return !!u && u.role === 'employee' && u.dept === this.dept();
+  },
+
+  /** Whoever is signed in now: the Owner may open anyone, a Team Lead only people in their department. */
+  viewerMaySee(userId) {
+    const viewer = Auth.current();
+    if (!viewer || viewer.role === 'owner') return !!viewer;
+    const person = Store.getUser(userId);
+    return viewer.role === 'admin' && !!person && person.role === 'employee' && person.dept === viewer.dept;
+  },
+
+  /** Key codes this Team Lead sees: their department's, plus codes set to "All departments". */
+  codes() {
+    return Store.taskCodesFor(this.user);
   },
 
   render() {
     const el = document.getElementById('admin-view');
     const ws = this.week;
-    const departments = Store.departments();
+    const myDept = this.dept();
+    const departments = myDept ? [myDept] : [];
     const departmentPages = departments.map((dept, index) => ({
       dept,
       page: `department-${index}`,
@@ -41,7 +72,7 @@ const Admin = {
       reports: Store.reportsInWeek(e.id, ws),
     }));
     const directoryRows = rows.slice().sort((a, b) => U.compareEmploymentTenure(a.user, b.user));
-    const weekReports = Store.reportsInWeek(null, ws);
+    const weekReports = Store.reportsInWeek(null, ws).filter((r) => this.inDept(r.userId));
     const totalHours = rows.reduce((s, r) => s + r.hours, 0);
     const active = rows.filter((r) => r.reports.length).length;
 
@@ -49,8 +80,8 @@ const Admin = {
       <div class="dashboard-shell">
       ${UI.sidebar(this.user, [
         { page: 'overview', href: '#admin-overview', icon: '⌂', label: 'Overview', short: 'Home' },
-        { page: 'employees', href: '#admin-employees', icon: '♙', label: 'All employees', short: 'People' },
-        { page: 'organization', href: '#admin-organization', icon: '♧', label: 'Departments & teams', short: 'Teams' },
+        { page: 'employees', href: '#admin-employees', icon: '♙', label: 'Employees', short: 'People' },
+        { page: 'organization', href: '#admin-organization', icon: '♧', label: 'Teams', short: 'Teams' },
         { page: 'team-board', href: '#admin-team-board', icon: '★', label: 'Team board', short: 'Board' },
         ...departmentPages.map((department) => ({
           page: department.page, href: `#${department.section}`, icon: '◫', label: department.dept,
@@ -63,9 +94,9 @@ const Admin = {
         <section id="admin-overview" class="dashboard-section" ${this.page !== 'overview' ? 'hidden' : ''}>
         <div class="page-head">
           <div>
-            <span class="eyebrow">Boss view</span>
-            <h1>Overview of all teams</h1>
-            <p class="muted">Track weekly hours, team activity and employee reports.</p>
+            <span class="eyebrow">Team Lead view · ${U.esc(myDept)}</span>
+            <h1>${U.esc(myDept)} overview</h1>
+            <p class="muted">Weekly hours, team activity and reports for your department only.</p>
           </div>
           ${UI.weekPicker(ws)}
         </div>
@@ -74,10 +105,10 @@ const Admin = {
           ${UI.kpi('Total team hours', U.fmtHours(totalHours), `${rows.length} employees`)}
           ${UI.kpi('Reports submitted', weekReports.length, 'this week')}
           ${UI.kpi('Active employees', `${active}/${rows.length}`, 'reported at least once')}
-          ${UI.kpi('Key codes', Store.taskCodes().length, 'in employee reference')}
+          ${UI.kpi('Key codes', this.codes().length, 'for your department')}
         </div>
 
-        ${this.overviewVisualizations(rows, weekReports, ws)}
+        ${this.overviewVisualizations(rows, weekReports, ws, { departments, codeCount: this.codes().length })}
 
         <div class="team-overview-grid">
           ${departmentPages.map((department) => this.teamOverview(
@@ -90,16 +121,12 @@ const Admin = {
         <section class="card" id="admin-reports">
           <div class="card-head">
             <div>
-              <h2>All team reports this week</h2>
+              <h2>${U.esc(myDept)} reports this week</h2>
               <p class="muted">Select an employee to review their reports.</p>
             </div>
             <button class="btn btn-ghost btn-sm" data-action="export-csv">Export CSV</button>
           </div>
           <div class="filters">
-            <select id="f-dept">
-              <option value="all">All departments</option>
-              ${departments.map((d) => `<option value="${U.esc(d)}" ${this.filters.dept === d ? 'selected' : ''}>${U.esc(d)}</option>`).join('')}
-            </select>
             <select id="f-emp">
               <option value="all">All employees</option>
               ${this.employees().map((e) => `<option value="${e.id}" ${this.filters.emp === e.id ? 'selected' : ''}>${U.esc(e.name)}</option>`).join('')}
@@ -125,7 +152,7 @@ const Admin = {
 
         <section class="card dashboard-section" id="admin-employees" ${this.page !== 'employees' ? 'hidden' : ''}>
           <div class="card-head">
-            <div><h2>All employees</h2><p class="muted">Sorted by company start date, longest-serving first. Open an employee to review their reports.</p></div>
+            <div><h2>${U.esc(myDept)} employees</h2><p class="muted">Everyone in your department, sorted by company start date, longest-serving first. Open an employee to review their reports.</p></div>
           </div>
           <div class="employee-directory">
             ${directoryRows.length ? directoryRows.map((row) => `
@@ -151,15 +178,11 @@ const Admin = {
 
         <section class="card dashboard-section" id="admin-key-codes" ${this.page !== 'key-codes' ? 'hidden' : ''}>
           <div class="card-head">
-            <div><h2>Key codes by department</h2><p class="muted">Employees see only their own department's codes. Codes set to "All departments" show for everyone.</p></div>
+            <div><h2>${U.esc(myDept)} key codes</h2><p class="muted">Your department's codes, which your employees use in their reports. You can add and edit codes for ${U.esc(myDept)}; codes set to "All departments" are shown for reference. Only the Owner sets points.</p></div>
             <button class="btn btn-primary btn-sm" data-action="add-task-code">Add key code</button>
           </div>
-          <div class="code-filters">
+          <div class="code-filters code-filters-single">
             <input id="task-code-query" type="search" placeholder="Search key codes…">
-            <select id="task-code-dept" aria-label="Department">
-              <option value="">All departments</option>
-              ${Store.departments().map((d) => `<option value="${U.esc(d)}">${U.esc(d)}</option>`).join('')}
-            </select>
           </div>
           <div id="admin-task-codes" class="admin-task-codes"></div>
         </section>
@@ -174,10 +197,12 @@ const Admin = {
   /** Departments & teams: the same page and rules as the Owner's (see Owner.organizationSection). */
   organizationPage() {
     Owner.week = Owner.week || this.week;
+    const dept = this.dept();
     const employees = this.employees();
-    return Owner.organizationSection(Store.departments(), employees, Owner.allTeamStats(), {
-      sectionId: 'admin-organization', hidden: false, showPerformance: false,
-    });
+    return Owner.organizationSection(dept ? [dept] : [], employees,
+      Owner.allTeamStats().filter((st) => st.team.department === dept), {
+        sectionId: 'admin-organization', hidden: false, showPerformance: false, canAddDepartment: false,
+      });
   },
 
   teamOverview(dept, rows, department) {
@@ -193,7 +218,8 @@ const Admin = {
       </a>`;
   },
 
-  overviewVisualizations(rows, weekReports, weekStart) {
+  /** Shared with the Owner. A Team Lead passes { departments: [their department], codeCount }. */
+  overviewVisualizations(rows, weekReports, weekStart, { departments = Store.departments(), codeCount = Store.taskCodes().length } = {}) {
     const days = [...Array(7)].map((_, i) => U.toISO(U.addDays(weekStart, i)));
     const isCurrent = U.isCurrentWeek(weekStart);
     const todayIndex = isCurrent ? U.today().getDay() : -1;
@@ -208,13 +234,14 @@ const Admin = {
     const busiest = dailyHours.indexOf(Math.max(...dailyHours));
     const maxDailyHours = Math.max(1, ...dailyHours);
 
-    const teams = Store.departments().map((dept) => {
+    const teams = departments.map((dept) => {
       const members = rows.filter((row) => row.user.dept === dept);
       const hours = members.reduce((sum, row) => sum + row.hours, 0);
       const active = members.filter((row) => row.reports.length).length;
       const leader = members.slice().sort((a, b) => b.hours - a.hours)[0];
       return { dept, hours, active, count: members.length, leader, perMember: members.length ? hours / members.length : 0 };
     });
+    const single = departments.length === 1;
     const maxTeamHours = Math.max(1, ...teams.map((team) => team.hours));
     const byPerMember = teams.filter((t) => t.count).sort((a, b) => b.perMember - a.perMember);
     const teamNote = byPerMember.length > 1 && byPerMember[0].perMember - byPerMember[byPerMember.length - 1].perMember >= 1
@@ -260,7 +287,7 @@ const Admin = {
 
         <article class="card overview-chart-card">
           <div class="overview-chart-head">
-            <div><h2>Hours by department</h2><p class="muted">Team sizes differ, so compare hours per member</p></div>
+            <div><h2>${single ? 'Department hours' : 'Hours by department'}</h2><p class="muted">${single ? 'Total, per member, and who is leading this week' : 'Team sizes differ, so compare hours per member'}</p></div>
           </div>
           <div class="overview-bar-list overview-department-list">
             ${teams.map((team) => `
@@ -284,7 +311,7 @@ const Admin = {
 
         <article class="card overview-chart-card">
           <div class="overview-chart-head">
-            <div><h2>Employee activity</h2><p class="muted">Weekly hours across all departments · median ${U.fmtHours(medianHours)}</p></div>
+            <div><h2>Employee activity</h2><p class="muted">Weekly hours ${single ? 'in your department' : 'across all departments'} · median ${U.fmtHours(medianHours)}</p></div>
           </div>
           <div class="overview-bar-list overview-employee-list">
             ${sortedEmployees.length ? sortedEmployees.map((row, i) => {
@@ -307,7 +334,7 @@ const Admin = {
           <div class="overview-chart-head">
             <div>
               <h2>Key-code usage</h2>
-              <p class="muted">Top ${visibleKeyCodes.length || 'six'} by standard time · ${keyCodeTotals.length} of ${Store.taskCodes().length} codes used this week</p>
+              <p class="muted">Top ${visibleKeyCodes.length || 'six'} by standard time · ${keyCodeTotals.length} of ${codeCount} codes used this week</p>
             </div>
           </div>
           ${visibleKeyCodes.length ? `
@@ -315,7 +342,7 @@ const Admin = {
               ${visibleKeyCodes.map((task) => `
                 <div class="overview-bar-item">
                   <div class="overview-bar-label">
-                    <strong><code>${U.esc(task.code)}</code><span class="overview-code-label">${U.esc(TASK_CODE_MAP[task.code]?.label || 'Not in key-code reference')}</span></strong>
+                    <strong><code>${U.esc(task.code)}</code><span class="overview-code-label">${U.esc(TASK_CODE_MAP[task.code]?.label || `Own task · ${U.codeWords(task.code)}`)}</span></strong>
                     <span><b>${U.fmtHours(task.minutes / 60)}</b> · ${task.qty} done</span>
                   </div>
                   <div class="overview-bar-track" role="img" aria-label="${U.esc(task.code)}: ${U.fmtHours(task.minutes / 60)}, ${task.qty} done">
@@ -376,17 +403,18 @@ const Admin = {
     const root = document.getElementById('admin-task-codes');
     if (!root) return;
     const query = (document.getElementById('task-code-query')?.value || '').trim().toLowerCase();
-    const only = document.getElementById('task-code-dept')?.value || '';
-    const codes = Store.taskCodes().filter((task) =>
+    const dept = this.dept();
+    const codes = this.codes().filter((task) =>
       `${task.code} ${task.label} ${task.category}`.toLowerCase().includes(query));
-    root.innerHTML = Admin.codeGroups(codes, { only, query, item: (task) => `
+    root.innerHTML = Admin.codeGroups(codes, { departments: [dept], query, item: (task) => `
       <article class="admin-task-code">
         <div>
           <code>${U.esc(task.code)}</code>
           <strong>${U.esc(task.label)}</strong>
           <span>${task.referenceMinutes ? `${task.referenceMinutes} min · ${task.ratePerHour || (60 / task.referenceMinutes).toFixed(1)}/hr` : 'Reference time not set'}${task.proof ? ` · Proof: ${U.esc(task.proof)}` : ''}</span>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" data-edit-task-code="${U.esc(task.code)}">Edit</button>
+        ${task.department === dept ? `<button type="button" class="btn btn-ghost btn-sm" data-edit-task-code="${U.esc(task.code)}">Edit</button>`
+          : '<span class="code-readonly">All departments</span>'}
       </article>` });
   },
 
@@ -394,8 +422,8 @@ const Admin = {
    * Key codes under a heading per department, then per category. Also used by the Owner's points table.
    * item(task) returns one code's HTML; wrap(html) wraps a category's items (for tables).
    */
-  codeGroups(codes, { only = '', query = '', item, wrap = (html) => html }) {
-    const departments = [...Store.departments(), ''];
+  codeGroups(codes, { only = '', query = '', item, wrap = (html) => html, departments: list = Store.departments() }) {
+    const departments = [...list, ''];
     const html = departments.filter((d) => !only || d === only).map((dept) => {
       const inDept = codes.filter((task) => (task.department || '') === dept);
       const title = dept || 'All departments';
@@ -419,14 +447,17 @@ const Admin = {
       UI.toast('That key code no longer exists.', 'error');
       return;
     }
+    const dept = this.dept();
+    if (current && current.department !== dept) {
+      UI.toast(`Only ${current.department || 'the Owner'} can edit this key code.`, 'error');
+      return;
+    }
     const body = UI.modal(current ? 'Edit key code' : 'Add key code', `
       <form id="task-code-form" class="report-form" novalidate>
         <label class="field"><span>Key code</span><input name="code" value="${U.esc(current?.code || '##')}" placeholder="##task-code" required></label>
         <label class="field"><span>Task name</span><input name="label" value="${U.esc(current?.label || '')}" required></label>
-        <label class="field"><span>Department</span><select name="department">
-          ${Store.departments().map((d) => `<option value="${U.esc(d)}" ${(current ? current.department === d : (document.getElementById('task-code-dept')?.value || Store.departments()[0]) === d) ? 'selected' : ''}>${U.esc(d)}</option>`).join('')}
-          <option value="" ${current && !current.department ? 'selected' : ''}>All departments</option>
-        </select></label>
+        <label class="field"><span>Department</span><input value="${U.esc(dept)}" readonly>
+          <input type="hidden" name="department" value="${U.esc(dept)}"></label>
         <label class="field"><span>Category</span><input name="category" value="${U.esc(current?.category || '')}" placeholder="e.g. GMB setup" required></label>
         <label class="field"><span>Reference time (minutes, optional)</span><input name="referenceMinutes" type="number" min="0.1" step="0.1" value="${current?.referenceMinutes || (current?.referenceHours ? current.referenceHours * 60 : '')}" placeholder="e.g. 5"></label>
         <label class="field"><span>Expected tasks per hour (optional)</span><input name="ratePerHour" type="number" min="0.1" step="0.1" value="${current?.ratePerHour || ''}" placeholder="e.g. 12"></label>
@@ -440,7 +471,7 @@ const Admin = {
       const code = form.elements.code.value.trim().toLowerCase();
       const label = form.elements.label.value.trim();
       const category = form.elements.category.value.trim();
-      const department = form.elements.department.value;
+      const department = dept; // a Team Lead adds and edits codes for their own department only
       const referenceMinutes = form.elements.referenceMinutes.value === '' ? null : Number(form.elements.referenceMinutes.value);
       const ratePerHour = form.elements.ratePerHour.value === '' ? null : Number(form.elements.ratePerHour.value);
       const proof = form.elements.proof.value.trim();
@@ -471,12 +502,11 @@ const Admin = {
   },
 
   filteredReports() {
-    const { dept, emp, q } = this.filters;
+    const { emp, q } = this.filters;
     const needle = q.trim().toLowerCase();
     return Store.reportsInWeek(null, this.week).filter((r) => {
       const u = Store.getUser(r.userId);
-      if (!u) return false;
-      if (dept !== 'all' && u.dept !== dept) return false;
+      if (!u || !this.inDept(u.id)) return false;
       if (emp !== 'all' && u.id !== emp) return false;
       if (needle) {
         const hay = [u.name, ...r.tasks.map((t) => `${t.code} ${TASK_CODE_MAP[t.code]?.label || ''}`)].join(' ').toLowerCase();
@@ -511,6 +541,8 @@ const Admin = {
   openEmployee(id) {
     const e = Store.getUser(id);
     if (!e) return;
+    // A Team Lead opens only people in their own department (the Owner opens anyone).
+    if (!Admin.viewerMaySee(id)) return;
     const ws = this.week;
     const daily = Store.dailyHours(id, ws);
     const total = daily.reduce((a, b) => a + b, 0);
@@ -567,6 +599,7 @@ const Admin = {
   viewEmployeeReport(userId, reportId) {
     const report = Store.reports().find((item) => item.id === reportId && item.userId === userId);
     if (!report) return;
+    if (!Admin.viewerMaySee(userId)) return;
     UI.modal(`Report · ${U.fmtReportDate(report)}`, `
       <div class="history-detail">
         <div class="history-detail-meta">
@@ -638,9 +671,10 @@ const Admin = {
         this.editTaskCode(t.dataset.editTaskCode);
       } else if (t.dataset.action === 'reset-demo') {
         UI.confirm('Reset all accounts and reports back to the demo data? Anything added will be erased.', () => {
+          const me = this.user.id;
           Store.resetDemo();
-          Store.setSession('u_admin');
-          this.user = Store.getUser('u_admin');
+          Store.setSession(Store.getUser(me) ? me : 'u_admin');
+          this.user = Store.getUser(Store.getSession().userId);
           this.render();
           UI.toast('Demo data restored.');
         }, 'Reset');
@@ -651,7 +685,6 @@ const Admin = {
       if (e.target.id === 'owner-team-department') Owner.refreshTeamOptions();
       if (e.target.id === 'manager-board-select') { Owner.boardKey = e.target.value; this.render(); }
       if (e.target.id === 'owner-team-leader') Owner.refreshTeamName();
-      if (e.target.id === 'f-dept') { this.filters.dept = e.target.value; this.renderTable(); }
       if (e.target.id === 'f-emp') { this.filters.emp = e.target.value; this.renderTable(); }
     });
     el.addEventListener('submit', (e) => {
@@ -661,9 +694,6 @@ const Admin = {
     el.addEventListener('input', (e) => {
       if (e.target.id === 'f-q') { this.filters.q = e.target.value; this.renderTable(); }
       if (e.target.id === 'task-code-query') this.renderTaskCodes();
-    });
-    el.addEventListener('change', (e) => {
-      if (e.target.id === 'task-code-dept') this.renderTaskCodes();
     });
   },
 };

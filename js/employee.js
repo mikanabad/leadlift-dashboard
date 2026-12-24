@@ -137,7 +137,7 @@ const Employee = {
                 </label>
                 <div class="detected-code-section">
                   <strong>Key codes found in report</strong>
-                  <p class="muted">Put each key code on its own line and paste its links under it. Every link counts as 1 until the next code; to count one link more than once, add the number after it, like <code>https://g.page/r/abc - 10</code>. The summary table fills in automatically.</p>
+                  <p class="muted">Put each key code on its own line and paste its links under it. Every link counts as 1 until the next code; to count one link more than once, add the number after it, like <code>https://g.page/r/abc - 10</code>. For a task that isn't in the reference, make your own code and add your time after it, like <code>##update-client-sheet 45m</code>. The summary table fills in automatically.</p>
                   <div id="detected-key-codes" class="detected-key-codes" aria-live="polite"></div>
                 </div>
               </div>
@@ -189,7 +189,7 @@ const Employee = {
   /* ---------- Team board ---------- */
   /**
    * Team board. Employees see only their own team, with their snapshot.
-   * Managers (Admin/Owner) pass { manager: true, team | dept, week, picker } to view any team,
+   * Managers (Team Lead/Owner) pass { manager: true, team | dept, week, picker } to view any team,
    * with names always shown and a snapshot for every person.
    */
   teamBoard(opts = {}) {
@@ -198,12 +198,12 @@ const Employee = {
     const ws = opts.week || this.week;
     const settings = manager ? { teamBoardNames: true } : Store.settings();
     const team = manager ? (opts.team || null) : Store.teamFor(u.id);
-    // Employees only see their own team. Admin/Owner can pick any team or a whole department.
+    // Employees only see their own team. Team Leads pick a team in their department; the Owner any team or department.
     const scope = manager ? (team ? 'team' : 'department') : 'team';
     if (!manager && !team) {
       return `<section id="team-board" class="dashboard-section">
         <div class="page-head"><div><span class="eyebrow">Team board</span><h1>You're not in a team yet</h1>
-        <p class="muted">The Team board shows how your team is doing each week. Ask your admin to add you to a team, and it will appear here.</p></div></div>
+        <p class="muted">The Team board shows how your team is doing each week. Ask your team lead to add you to a team, and it will appear here.</p></div></div>
       </section>`;
     }
     const people = Store.users().filter((p) => p.role === 'employee' && (scope === 'team'
@@ -375,6 +375,10 @@ const Employee = {
       qty: row.querySelector('[name="taskQty"]').value,
       links: Number(row.dataset.links) || 0,
       noProof: row.dataset.noProof === '1',
+      ...(row.dataset.customMinutes ? {
+        custom: true, minutes: Number(row.dataset.customMinutes),
+        label: U.codeWords(row.querySelector('[name="taskCode"]').value),
+      } : {}),
     }));
   },
 
@@ -389,7 +393,7 @@ const Employee = {
       return `<span class="link-count-note">${n === Number(task.qty) ? `Counted from ${word}` : `${U.esc(task.qty)} counted from ${word}`} in your report</span>`;
     };
     root.innerHTML = tasks.length ? tasks.map((task) => `
-        <tr data-task-row data-links="${Number(task.links) || ''}" ${task.noProof ? 'data-no-proof="1"' : ''}>
+        <tr data-task-row data-links="${Number(task.links) || ''}" ${task.noProof ? 'data-no-proof="1"' : ''} ${task.custom ? `data-custom-minutes="${Number(task.minutes)}"` : ''}>
           <td><code class="task-code-text">${U.esc(task.code || '')}</code><input name="taskCode" type="hidden" value="${U.esc(task.code || '')}"></td>
           <td><span class="report-task-label" data-task-label></span>${proofNote(task)}</td>
           <td class="num"><input name="taskQty" type="number" min="0" step="1" value="${U.esc(task.qty ?? 0)}" readonly aria-label="Task quantity" title="Counted from the proof under this code in your report. Add or remove links, or change the number after a link, to change it."></td>
@@ -408,6 +412,11 @@ const Employee = {
     const code = row.querySelector('[name="taskCode"]').value.trim().toLowerCase();
     const task = TASK_CODE_MAP[code];
     const label = row.querySelector('[data-task-label]');
+    if (!task && row.dataset.customMinutes) {
+      label.textContent = `Own task · ${U.fmtMinutes(Number(row.dataset.customMinutes))} · ${U.codeWords(code)}`;
+      label.title = 'Your own task with your own time. It is not in the key-code reference.';
+      return;
+    }
     label.textContent = task && !this.canUseCode(code) ? `${task.department} code, not your department's`
       : task ? task.label : code ? 'No matching task in reference' : 'Task name appears when a code matches';
     label.title = task ? task.label : '';
@@ -426,7 +435,7 @@ const Employee = {
     if (!root || !form) return;
     const tasks = this.readTaskRows()
       .filter((task) => task.code.trim() && Number(task.qty) > 0)
-      .map((task) => ({ code: task.code.trim().toLowerCase(), qty: Number(task.qty) }));
+      .map(({ links, noProof, ...task }) => ({ ...task, code: task.code.trim().toLowerCase(), qty: Number(task.qty) }));
     this.renderPointsTotal(tasks, Number(form.hours.value));
     if (!tasks.length) {
       root.className = 'task-time-estimate muted';
@@ -450,9 +459,14 @@ const Employee = {
     if (!tasks.length) { root.innerHTML = '<span class="muted">Your points will appear as you add key codes.</span>'; return; }
     const result = Store.reportPoints(tasks);
     const target = Number(this.user.targetPointsPerHour) || 60;
-    const perHour = hours > 0 ? result.total / hours : 0;
+    const perfHours = Math.max(0, hours - result.excludedHours);
+    const perHour = perfHours > 0 ? result.total / perfHours : 0;
+    const ownNote = result.ownMinutes ? (result.mode === 'points'
+      ? ` · own tasks: ${U.fmtMinutes(result.ownMinutes)} = ${Math.round(result.ownMinutes)} pts`
+      : ` · own tasks: ${U.fmtMinutes(result.ownMinutes)}, left out of your %`) : '';
     root.innerHTML = `<strong>Points so far: ${Math.round(result.total).toLocaleString('en-US')}</strong>`
       + (hours > 0 ? ` · ${U.fmtHours(hours)} reported · about ${Math.round(perHour)} points per hour (${Math.round(perHour / target * 100)}% of your ${target} target)` : ' · enter your hours to see points per hour')
+      + ownNote
       + (result.unset ? ` · <span class="text-warn">${result.unset} task${result.unset === 1 ? ' has' : 's have'} no points yet</span>` : '');
   },
 
@@ -460,7 +474,8 @@ const Employee = {
   reportScore(report) {
     const result = Store.reportPoints(report.tasks);
     const target = Number(this.user.targetPointsPerHour) || 60;
-    const perf = report.hours > 0 ? result.total / report.hours / target : 0;
+    const perfHours = Math.max(0, report.hours - result.excludedHours);
+    const perf = perfHours > 0 ? result.total / perfHours / target : 0;
     return ` · <b class="history-points">${Math.round(result.total).toLocaleString('en-US')} pts</b> · ${Math.round(perf * 100)}%`;
   },
 
@@ -482,11 +497,23 @@ const Employee = {
     root.hidden = false;
   },
 
+  /**
+   * A report section as a task. A code that isn't in the key-code reference but has a time after it
+   * (like "##update-client-sheet 45m") is the employee's own task: { custom: true, minutes, label }.
+   */
+  taskFromSection(sec) {
+    const task = { code: sec.code, qty: sec.qty };
+    if (!TASK_CODE_MAP[sec.code] && sec.minutes > 0) {
+      Object.assign(task, { custom: true, minutes: sec.minutes, label: U.codeWords(sec.code) });
+    }
+    return task;
+  },
+
   /** Rebuilds the Key-task summary from the report text. */
   syncFromReport(text) {
     const parsed = U.parseReport(text);
     this.renderTaskRows(parsed.sections.map((sec) => ({
-      code: sec.code, qty: sec.qty, links: sec.links.length, noProof: sec.noProof,
+      ...this.taskFromSection(sec), links: sec.links.length, noProof: sec.noProof,
       hasEmail: sec.links.some((item) => U.isEmail(item)),
     })));
   },
@@ -502,9 +529,10 @@ const Employee = {
       const qty = Number(task.qty);
       if (task.noProof || qty === 0) continue;
       if (!/^##[a-z0-9]+(?:-[a-z0-9]+)*$/.test(code) || !Number.isInteger(qty) || qty < 1) return null;
-      totals.set(code, (totals.get(code) || 0) + qty);
+      const prev = totals.get(code);
+      totals.set(code, prev ? { ...prev, qty: prev.qty + qty } : { ...task, code, qty });
     }
-    return [...totals].map(([code, qty]) => ({ code, qty }));
+    return [...totals.values()].map(({ links, noProof, ...task }) => task);
   },
 
   renderDetectedKeyCodes(text) {
@@ -524,7 +552,8 @@ const Employee = {
     root.innerHTML = `${parsed.sections.map((sec) => {
       const info = TASK_CODE_MAP[sec.code];
       const notes = [];
-      if (!info) notes.push('<b class="text-warn">Not in the key-code reference</b>');
+      if (!info && sec.minutes > 0) notes.push(`<b>Own task · ${U.fmtMinutes(sec.minutes)}</b> (not in the key-code reference)`);
+      else if (!info) notes.push(`<b class="text-warn">Not in the key-code reference.</b> If it's your own task, add your time after the code, like ${U.esc(sec.code)} 45m`);
       else if (!this.canUseCode(sec.code)) notes.push(`<b class="text-warn">${U.esc(info.department)} code, not your department's</b>`);
       else if (!Store.settings().showPointsToEmployees) notes.push(U.esc(info.label));
       else notes.push(`${U.esc(info.label)} · ${Number(info.points) > 0 ? `${Number(info.points)} pt${Number(info.points) === 1 ? '' : 's'} each` : 'Points not set yet'}`);
@@ -565,7 +594,7 @@ const Employee = {
     const query = this.referenceQuery.trim().toLowerCase();
     const mine = Store.taskCodesFor(this.user);
     if (!mine.length) {
-      root.innerHTML = `<p class="empty">${U.esc(this.user.dept)} doesn't have key codes yet. Report your hours and work without codes for now; an admin will add your department's codes.</p>`;
+      root.innerHTML = `<p class="empty">${U.esc(this.user.dept)} doesn't have key codes yet. Report your hours and work without codes for now; your team lead will add your department's codes.</p>`;
       return;
     }
     const codes = mine.filter((task) =>
@@ -636,19 +665,19 @@ const Employee = {
     if (!reportText) return this.formError('Please paste or enter your report.');
     // Every quantity comes from proof (links, domains or emails) under each key code.
     const sections = U.parseReport(reportText).sections;
-    const taskMap = new Map(sections.map((sec) => [sec.code, { code: sec.code, qty: sec.qty }]));
+    const taskMap = new Map(sections.map((sec) => [sec.code, this.taskFromSection(sec)]));
 
-    const unknown = [...taskMap.keys()].filter((code) => !TASK_CODE_MAP[code]);
+    const unknown = [...taskMap.values()].filter((task) => !TASK_CODE_MAP[task.code] && !task.custom).map((task) => task.code);
     const otherDept = [...taskMap.keys()].filter((code) => TASK_CODE_MAP[code] && !this.canUseCode(code));
     if (otherDept.length) {
-      return this.formError(`${otherDept.join(', ')} ${otherDept.length === 1 ? 'belongs' : 'belong'} to another department. Use your department's codes from the key-code reference, or ask an admin if you did that task.`);
+      return this.formError(`${otherDept.join(', ')} ${otherDept.length === 1 ? 'belongs' : 'belong'} to another department. Use your department's codes from the key-code reference, or ask your team lead if you did that task.`);
     }
-    const noProof = sections.filter((sec) => sec.noProof && TASK_CODE_MAP[sec.code]).map((sec) => sec.code);
+    const noProof = sections.filter((sec) => sec.noProof && (TASK_CODE_MAP[sec.code] || taskMap.get(sec.code).custom)).map((sec) => sec.code);
     if (noProof.length) {
       return this.formError(`Add proof for ${noProof.join(', ')}: paste the link, domain or email under the code, then the number after it if you did it more than once, like https://g.page/r/abc - 20.`);
     }
     if (unknown.length) {
-      return this.formError(`${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in the key-code reference. Fix the spelling, remove ${unknown.length === 1 ? 'it' : 'them'} from your report, or ask an admin to add ${unknown.length === 1 ? 'it' : 'them'}.`);
+      return this.formError(`${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in the key-code reference. Fix the spelling, or if it's your own task, add your time after the code, like ${unknown[0]} 45m.`);
     }
 
     const clash = Store.reports().find((r) => r.userId === this.user.id && r.id !== this.editingId
@@ -800,6 +829,8 @@ const Employee = {
     });
 
     el.addEventListener('input', (e) => {
+      // An old error message goes away as soon as the report is being fixed.
+      if (e.target.closest && e.target.closest('#report-card form') && e.target.type !== 'file') this.formError('');
       if (e.target.id === 'report-text') {
         this.renderDetectedKeyCodes(e.target.value);
         clearTimeout(this.syncTimer);

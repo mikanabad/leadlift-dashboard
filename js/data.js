@@ -1,13 +1,14 @@
 /* =========================================================
    Leadlift Media Dashboard — Static configuration
-   Default task codes live here; admins can manage the active
+   Default task codes live here; team leads can manage their department's
    key-code reference and its times from the dashboard.
    ========================================================= */
 
 const APP_CONFIG = {
   companyName: 'Leadlift Media',
-  // Anyone signing up as an Admin must enter this code.
-  adminSignupCode: 'LEADLIFT-ADMIN',
+  // Anyone signing up as a Team Lead must enter this code. Each department can have only one Team Lead account,
+  // which all of that department's team leads share.
+  adminSignupCode: 'LEADLIFT-TL',
   departments: ['On-page Team', 'Citation Team', 'Google & Reputation Management'],
   maxHoursPerDay: 24,
   // Highest performance that counts toward bonuses (1 = 100%). Stops inflated task counts from raising pay.

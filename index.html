@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-21l">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-24b">
 </head>
 <body>
 
@@ -36,7 +36,7 @@
         <form id="login-form" class="auth-form" novalidate>
           <div class="seg seg-full">
             <label><input type="radio" name="role" value="employee" checked><span>Employee</span></label>
-            <label><input type="radio" name="role" value="admin"><span>Admin</span></label>
+            <label><input type="radio" name="role" value="admin"><span>Team Lead</span></label>
             <label><input type="radio" name="role" value="owner"><span>Owner</span></label>
           </div>
           <label class="field"><span>Email</span><input type="email" name="email" placeholder="you@leadlift.com" required autocomplete="email"></label>
@@ -49,7 +49,7 @@
         <form id="signup-form" class="auth-form" novalidate hidden>
           <div class="seg seg-full">
             <label><input type="radio" name="role" value="employee" checked><span>Employee</span></label>
-            <label><input type="radio" name="role" value="admin"><span>Admin</span></label>
+            <label><input type="radio" name="role" value="admin"><span>Team Lead</span></label>
           </div>
           <label class="field"><span>Full name</span><input type="text" name="name" placeholder="Juan Dela Cruz" required autocomplete="name"></label>
           <label class="field"><span>Email</span><input type="email" name="email" placeholder="you@leadlift.com" required autocomplete="email"></label>
@@ -67,7 +67,7 @@
             <select name="afterTraining"><option value="full-time">Full-time</option><option value="part-time">Part-time</option></select>
           </label>
           <p class="field-hint" id="trainee-hint" hidden></p>
-          <label class="field" id="field-admin-code" hidden><span>Admin access code</span><input type="text" name="adminCode" placeholder="Ask your manager for the code"></label>
+          <label class="field" id="field-admin-code" hidden><span>Team Lead access code</span><input type="text" name="adminCode" placeholder="Ask the Owner for the code"></label>
           <p class="form-error" hidden></p>
           <button type="submit" class="btn btn-primary btn-block">Create account</button>
         </form>
@@ -77,7 +77,9 @@
           <span class="eyebrow">Demo accounts · click to fill</span>
           <div class="demo-grid">
             <button type="button" data-demo="swen@leadlift.com|swen123|owner"><b>Sir Swen · Owner</b><span>Owner dashboard</span></button>
-            <button type="button" data-demo="admin@leadlift.com|admin123|admin"><b>Admin</b><span>admin@leadlift.com</span></button>
+            <button type="button" data-demo="tl-onpage@leadlift.com|tl123|admin"><b>On-page Team Lead</b><span>Team Lead screen</span></button>
+            <button type="button" data-demo="tl-citation@leadlift.com|tl123|admin"><b>Citation Team Lead</b><span>Team Lead screen</span></button>
+            <button type="button" data-demo="tl-grm@leadlift.com|tl123|admin"><b>G&amp;RM Team Lead</b><span>Team Lead screen</span></button>
             <button type="button" data-demo="maria@leadlift.com|demo123|employee"><b>Maria Santos</b><span>On-page</span></button>
             <button type="button" data-demo="john@leadlift.com|demo123|employee"><b>John Reyes</b><span>On-page</span></button>
             <button type="button" data-demo="sofia@leadlift.com|demo123|employee"><b>Sofia Reyes</b><span>On-page</span></button>
@@ -101,14 +103,14 @@
   <div id="toast-root"></div>
 
   <!-- Load order matters: config → helpers → data → UI → screens → app -->
-  <script src="js/data.js?v=2026-12-21l"></script>
-  <script src="js/utils.js?v=2026-12-21l"></script>
-  <script src="js/store.js?v=2026-12-21l"></script>
-  <script src="js/ui.js?v=2026-12-21l"></script>
-  <script src="js/auth.js?v=2026-12-21l"></script>
-  <script src="js/admin.js?v=2026-12-21l"></script>
-  <script src="js/employee.js?v=2026-12-21l"></script>
-  <script src="js/owner.js?v=2026-12-21l"></script>
-  <script src="js/app.js?v=2026-12-21l"></script>
+  <script src="js/data.js?v=2026-12-24b"></script>
+  <script src="js/utils.js?v=2026-12-24b"></script>
+  <script src="js/store.js?v=2026-12-24b"></script>
+  <script src="js/ui.js?v=2026-12-24b"></script>
+  <script src="js/auth.js?v=2026-12-24b"></script>
+  <script src="js/admin.js?v=2026-12-24b"></script>
+  <script src="js/employee.js?v=2026-12-24b"></script>
+  <script src="js/owner.js?v=2026-12-24b"></script>
+  <script src="js/app.js?v=2026-12-24b"></script>
 </body>
 </html>

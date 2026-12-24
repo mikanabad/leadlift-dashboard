@@ -1011,3 +1011,14 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .overview-visualizations > .overview-chart-card:first-child .overview-day-chart { flex: 1; align-items: stretch; }
 .overview-visualizations > .overview-chart-card:first-child .overview-day { grid-template-rows: auto minmax(110px, 1fr) auto auto; }
 .overview-visualizations > .overview-chart-card:first-child .overview-day-track { height: auto; min-height: 110px; align-self: stretch; }
+
+/* ---------- Employees' own tasks ---------- */
+.own-task-tag { display: inline-block; margin-right: 4px; padding: 1px 7px; border-radius: 999px; background: #efe8f8; color: #4f2f7f; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.own-task-mode { margin-top: 12px; }
+.own-task-mode > span { font-size: 13px; }
+.own-task-mode code { color: var(--key-code-color); }
+
+/* ---------- Team Lead screen (one department) ---------- */
+.owner-management-grid.is-single { grid-template-columns: minmax(0, 1fr); }
+.code-filters.code-filters-single { grid-template-columns: minmax(0, 1fr); }
+.code-readonly { flex-shrink: 0; padding: 3px 9px; border-radius: 999px; background: var(--surface-3); color: var(--muted); font-size: 11px; font-weight: 700; white-space: nowrap; }

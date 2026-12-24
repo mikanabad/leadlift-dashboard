@@ -71,7 +71,7 @@ const UI = {
   },
 
   topbar(user) {
-    const roleLabel = user.role === 'owner' ? 'Owner' : user.role === 'admin' ? 'Admin' : user.dept;
+    const roleLabel = user.role === 'owner' ? 'Owner' : user.role === 'admin' ? `Team Lead · ${user.dept || ''}` : user.dept;
     return `
       <header class="topbar">
         <div class="brand"><img class="brand-logo" src="assets/leadlift-logo.png" alt="Leadlift Media"></div>
@@ -98,7 +98,7 @@ const UI = {
   },
 
   sidebar(user, items, activePage = 'overview') {
-    const roleLabel = user.role === 'owner' ? 'Owner' : user.role === 'admin' ? 'Administrator' : user.dept;
+    const roleLabel = user.role === 'owner' ? 'Owner' : user.role === 'admin' ? 'Team Lead' : user.dept;
     return `
       <aside class="sidebar">
         <div class="sidebar-brand">
@@ -249,16 +249,23 @@ const UI = {
             ${tasks.map((task, i) => `
               <tr>
                 <td><code>${U.esc(task.code)}</code></td>
-                <td>${U.esc(TASK_CODE_MAP[task.code]?.label || 'Not in key-code reference')}</td>
+                <td>${task.custom
+                  ? `<span class="own-task-tag">Own task · ${U.esc(U.fmtMinutes(Number(task.minutes) || 0))}</span> ${U.esc(task.label || U.codeWords(task.code))}`
+                  : U.esc(TASK_CODE_MAP[task.code]?.label || 'Not in key-code reference')}</td>
                 <td class="num">${U.esc(task.qty || 1)}</td>
-                ${points ? (result.lines[i].each
-                  ? `<td class="num">${fmt(result.lines[i].each)}</td><td class="num">${fmt(result.lines[i].points)}</td>`
-                  : '<td class="num muted">Not set</td><td class="num">0</td>') : ''}
+                ${points ? (task.custom
+                  ? (result.mode === 'points'
+                    ? `<td class="num muted">1 per min</td><td class="num">${fmt(result.lines[i].points)}</td>`
+                    : '<td class="num muted" title="Own-task time is left out of performance">Time left out</td><td class="num">0</td>')
+                  : result.lines[i].each
+                    ? `<td class="num">${fmt(result.lines[i].each)}</td><td class="num">${fmt(result.lines[i].points)}</td>`
+                    : '<td class="num muted">Not set</td><td class="num">0</td>') : ''}
               </tr>`).join('')}
           </tbody>
           ${points ? `<tfoot><tr><th colspan="4">Total points</th><th class="num">${fmt(result.total)}</th></tr></tfoot>` : ''}
         </table>
       </div>
-      ${points && result.unset ? `<p class="muted points-note">${result.unset} task${result.unset === 1 ? ' has' : 's have'} no points yet. The Owner sets points per key task.</p>` : ''}`;
+      ${points && result.unset ? `<p class="muted points-note">${result.unset} task${result.unset === 1 ? ' has' : 's have'} no points yet. The Owner sets points per key task.</p>` : ''}
+      ${points && result.ownMinutes && result.mode === 'exclude' ? `<p class="muted points-note">Own tasks: ${U.esc(U.fmtMinutes(result.ownMinutes))}. That time is left out of performance, so it doesn't lower the %.</p>` : ''}`;
   },
 };

@@ -85,6 +85,43 @@ const Store = (() => {
     });
   }
 
+  /** One shared Team Lead account per department. Every team lead of that department signs in with it. */
+  function demoTeamLeadList() {
+    const pass = hashPassword('tl123');
+    return [
+      { id: 'u_admin', name: 'On-page Team Lead', email: 'tl-onpage@leadlift.com', password: pass, role: 'admin', dept: 'On-page Team' },
+      { id: 'u_tl_citation', name: 'Citation Team Lead', email: 'tl-citation@leadlift.com', password: pass, role: 'admin', dept: 'Citation Team' },
+      { id: 'u_tl_grm', name: 'G&RM Team Lead', email: 'tl-grm@leadlift.com', password: pass, role: 'admin', dept: 'Google & Reputation Management' },
+    ];
+  }
+
+  /** The Team Lead account of a department, if there is one. */
+  function teamLeadFor(dept) {
+    return users().find((user) => user.role === 'admin' && user.dept === dept) || null;
+  }
+
+  /**
+   * One-time: the old company-wide Admin account becomes the On-page Team Lead account,
+   * and each built-in department gets its Team Lead account. A Team Lead with no department is
+   * given the first department that has no Team Lead yet.
+   */
+  function ensureDemoTeamLeads() {
+    if (ls.get('ll_team_leads') === '1') return;
+    let list = users().map((user) => (user.id === 'u_admin' && user.email === 'admin@leadlift.com'
+      ? { ...user, ...demoTeamLeadList()[0], createdAt: user.createdAt || Date.now() } : user));
+    demoTeamLeadList().forEach((lead) => {
+      if (!list.some((user) => user.id === lead.id || (user.role === 'admin' && user.dept === lead.dept)
+        || user.email === lead.email)) list.push({ ...lead, createdAt: Date.now() });
+    });
+    list = list.map((user) => {
+      if (user.role !== 'admin' || user.dept) return user;
+      const free = departments().find((d) => !list.some((other) => other.role === 'admin' && other.dept === d));
+      return free ? { ...user, dept: free } : user;
+    });
+    saveUsers(list);
+    ls.set('ll_team_leads', '1');
+  }
+
   function demoEmployeeList() {
     const demoPass = hashPassword('demo123');
     return [
@@ -329,7 +366,8 @@ const Store = (() => {
 
   /* ---------- Settings (set by the Owner) ---------- */
   // showPointsToEmployees: on, so employees testing the prototype see their points. The Owner can turn it off.
-  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true, showPointsToEmployees: true };
+  // customTaskMode: how employees' own tasks count ('exclude' = time left out of performance, 'points' = 1 point per minute).
+  const DEFAULT_SETTINGS = { teamBoard: true, teamBoardNames: true, showPointsToEmployees: true, customTaskMode: 'exclude' };
   const settings = () => ({ ...DEFAULT_SETTINGS, ...read(KEYS.settings, {}) });
   const saveSettings = (patch) => write(KEYS.settings, { ...settings(), ...patch });
 
@@ -449,21 +487,36 @@ const Store = (() => {
    * Returns { total, lines: [{ code, label, qty, each, points }], unset } — unset = tasks whose code has no points yet.
    */
   function reportPoints(tasks) {
+    // Own tasks (custom: true) carry the employee's own time. The Owner's setting decides how it counts:
+    // 'exclude' = their time is left out of the hours used for performance; 'points' = 1 point per minute.
+    const mode = settings().customTaskMode === 'points' ? 'points' : 'exclude';
+    let ownMinutes = 0;
     const lines = (tasks || []).map((entry) => {
+      const qty = Number(entry.qty) || 0;
+      if (entry.custom) {
+        const minutes = Number(entry.minutes) || 0;
+        ownMinutes += minutes;
+        return { code: entry.code, label: entry.label || U.codeWords(entry.code), qty, each: 0, minutes, custom: true,
+          points: mode === 'points' ? minutes : 0 };
+      }
       const task = taskCodes().find((item) => item.code === entry.code);
       const each = Number(task && task.points) || 0;
-      const qty = Number(entry.qty) || 0;
       return { code: entry.code, label: task ? task.label : '', qty, each, points: qty * each };
     });
     return {
       lines,
+      mode,
+      ownMinutes,
+      // Hours to leave out of performance (only in 'exclude' mode).
+      excludedHours: mode === 'exclude' ? ownMinutes / 60 : 0,
       total: lines.reduce((sum, line) => sum + line.points, 0),
-      unset: lines.filter((line) => line.qty > 0 && !line.each).length,
+      unset: lines.filter((line) => !line.custom && line.qty > 0 && !line.each).length,
     };
   }
 
   function estimateTaskMinutes(tasks) {
     return (tasks || []).reduce((estimate, entry) => {
+      if (entry.custom) { estimate.minutes += Number(entry.minutes) || 0; return estimate; }
       const task = taskCodes().find((item) => item.code === entry.code);
       const minutes = Number(task && (task.referenceMinutes || task.points));
       const quantity = Number(entry.qty) || 0;
@@ -655,7 +708,7 @@ const Store = (() => {
   function seed() {
     const people = [
       { id: 'u_owner', name: 'Sir Swen', email: 'swen@leadlift.com', password: hashPassword('swen123'), role: 'owner', dept: null },
-      { id: 'u_admin', name: 'Leadlift Admin', email: 'admin@leadlift.com', password: hashPassword('admin123'), role: 'admin', dept: null },
+      ...demoTeamLeadList(),
       ...demoEmployeeList(),
     ];
     saveUsers(people.map(({ base, ...user }) => ({ ...user, createdAt: Date.now() })));
@@ -721,6 +774,7 @@ const Store = (() => {
     migrateStartingWages();
     migrateEmploymentTypes();
     initializeOrganization();
+    ensureDemoTeamLeads();
     migrateReportKeyCodes();
     ensureDemoPerformanceScenario();
   }
@@ -732,11 +786,12 @@ const Store = (() => {
     initializeDemoTaskPoints();
     seed();
     initializeOrganization();
+    ls.set('ll_team_leads', '1');
     ensureDemoPerformanceScenario();
   }
 
   return {
-    hashPassword, users, getUser, findUserByEmail, addUser, updateUserProfilePhoto,
+    hashPassword, users, getUser, findUserByEmail, addUser, teamLeadFor, updateUserProfilePhoto,
     departments, addDepartment, teams, teamNameForLeader, saveTeam, updateEmployeeBonusSettings,
     getSession, setSession, clearSession,
     reports, addReport, updateReport, deleteReport, reportDays,

@@ -18,7 +18,9 @@ Other ways to run it:
 | Role | Email | Password | Department |
 |------|-------|----------|------------|
 | Owner | swen@leadlift.com | swen123 | — |
-| Admin (boss) | admin@leadlift.com | admin123 | — |
+| Team Lead | tl-onpage@leadlift.com | tl123 | On-page Team |
+| Team Lead | tl-citation@leadlift.com | tl123 | Citation Team |
+| Team Lead | tl-grm@leadlift.com | tl123 | Google & Reputation Management |
 | Employee | maria@leadlift.com | demo123 | On-page Team |
 | Employee | john@leadlift.com | demo123 | On-page Team |
 | Employee | sofia@leadlift.com | demo123 | On-page Team |
@@ -28,11 +30,15 @@ Other ways to run it:
 | Employee | carla@leadlift.com | demo123 | Google & Reputation Management |
 | Employee | rafael@leadlift.com | demo123 | Google & Reputation Management |
 
-To sign up as an **Admin**, you need the access code `LEADLIFT-ADMIN` (change it in `js/data.js`).
+**Team Lead accounts:** each department has **one** Team Lead account, shared by all of that department's team leads.
+It sees only its own department (employees, reports, teams, Team board and key codes), whichever team the person leads.
+To create one, sign up as **Team Lead**, pick the department and enter the access code `LEADLIFT-TL` (change it in
+`js/data.js`). A department that already has its Team Lead account can't get a second one. Older saved data is upgraded
+automatically: the old `admin@leadlift.com` account becomes the On-page Team Lead account.
 Employees pick their department, company start date and employment type (**Full-time**, **Part-time** or **Trainee**)
 when they sign up. The trainee phase lasts **2 weeks** from the start date (`traineeDays` in `js/data.js`); trainees also
 choose what they become afterwards, and the account switches automatically on the day it ends. Trainees see a
-"day X of 14" banner, and Admin/Owner employee lists show each person's type.
+"day X of 14" banner, and Team Lead/Owner employee lists show each person's type.
 
 The Owner dashboard can add departments and teams, assign a team leader and members,
 set points per key task and employee bonus settings, and compare weekly team performance.
@@ -63,15 +69,16 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
 
 ## Features
 
-**Boss screen**
-- Separate sidebar views for team overview, employee directory, departments & teams, each department, and key codes
+**Team Lead screen** (one shared account per department; everything below is limited to that department)
+- Sidebar views for the department overview, its employees, its teams, the Team board, the department leaderboard and its key codes
+- Can't see other departments' employees, reports, teams or codes, and can't add departments (the Owner does)
 - The employee with the most hours in each department for the week (Sunday – Saturday)
 - A leaderboard for each department, plus team totals and employee activity
 - Always-visible overview charts: daily hours with an average line, department hours per member, employee ranking with a "Low hours" flag, and key-code usage with task names
 - Click any employee to see their daily hours, task breakdown and report history; click a date or its **View report** button to see the key-task summary before the full report text
-- **Departments & teams** page (same as the Owner's): add departments, create teams, and set each team's leader and members
-- Key codes grouped by department, then category (On-page Team 49, Google & Reputation Management 28, Citation Team 1: ##live-links). Add or edit codes with a department (or "All departments"), category, optional reference time and proof. Admins never set points
-- A compact table of all reports, searchable by employee and key code, plus **Export CSV**; long report text is opened from the employee's dated report history
+- **Teams** page: create teams in their department and set each team's leader and members
+- Their department's key codes, grouped by category (On-page Team 49, Google & Reputation Management 28, Citation Team 1: ##live-links). Add or edit codes for their department with a category, optional reference time and proof. Codes set to "All departments" are shown read-only. Team Leads never set points
+- A compact table of the department's reports, searchable by employee and key code, plus **Export CSV**; long report text is opened from the employee's dated report history
 - Week navigation to look at past weeks
 
 **Employee screen**
@@ -85,7 +92,8 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   and locks that quantity. Duplicate links (same link with or without `https://`, `www.`, a trailing `/` or capitals)
   count once and are flagged; a typed `x40` that doesn't match the links shows a warning and the link count is used;
   links above the first code aren't counted and are listed so they can be moved. Codes without links work as before
-  (`##gmb-map x3`). Admins, the Owner and the employee see the links grouped by code, as clickable proof, in each report.
+  (`##gmb-map x3`). Team Leads, the Owner and the employee see the links grouped by code, as clickable proof, in each report.
+- **Own tasks:** a code that isn't in the key-code reference, written with the employee's own time (`##update-client-sheet 1h 30m`; also `45m`, `1.5h`, `90 min`), is saved as an own task. Proof is still required. The Owner chooses on the Bonus page how own tasks count: their time is left out of performance (default) or 1 point per minute. Bonuses always use all hours.
 - **Plain domains count as links** when they're alone on a line (`example.com`, `example.com/contact`, also after a `-` or `1.` list marker). A domain inside a sentence and file names like `report.txt` are not counted.
 - **A number after a link** counts that link that many times: `https://g.page/r/abc - 10` (or `x10`, `: 10`) = 10. A space must come before the `-`, so a link ending in `-10` isn't read as a number. Every task needs proof: a number on the key-code line alone (`##code x10`) is not counted, and a code with no proof blocks the report. Proof can be a link, a plain domain or an email address (for tasks proven by an account email), each alone on its line. The Key-task summary is read-only and filled entirely from the report.
 - **Team board** (can be turned off by the Owner): the team's weekly performance as bars from lowest to highest, with
@@ -93,17 +101,17 @@ as "capped · raw …", and reports whose task time exceeds the logged hours are
   performance, hours vs minimum, change from last week, personal best); weekly hours progress against the minimum
   (`minWeeklyHours` in `js/data.js`: at least 40h full-time and 20h part-time; anyone can go over, extra hours show as
   "+Xh" and all hours count toward bonuses); and celebrations (most improved, 3 weeks on target
-  in a row, top this week). Employees see **only their own team** (an employee not in a team sees a note to ask their admin), and their
+  in a row, top this week). Employees see **only their own team** (an employee not in a team sees a note to ask their team lead), and their
   Overview shows a **Team rank** by performance within that team. Wages and bonuses are
   never shown. The Owner can hide teammates' names (they appear as "Teammate A, B…") under Departments & teams.
-- **Team board for Admin and Owner:** the same board for any team or a whole department (pick it under **Show**), with
+- **Team board for Team Lead and Owner:** the same board for a team or a whole department (a Team Lead only for their own department) (pick it under **Show**), with
   names always shown and **Everyone's weekly snapshot** (rank, hours and extra hours, change from last week,
   performance %). Click a name to open that person's reports.
 - Codes that aren't in the key-code reference are blocked, with a message saying which ones
 - Each employee sees and can use only their own department's codes (plus any set to "All departments"); another department's code is flagged while typing and blocked on submit
 - If the tasks add up to more standard time than the hours entered, the employee must confirm before submitting
-- Existing reports with detected `##key-code` entries are backfilled on app startup so they appear in the admin report table
-- Reference their department's key codes, grouped by category, with admin-set times while preparing a report
+- Existing reports with detected `##key-code` entries are backfilled on app startup so they appear in the Team Lead report table
+- Reference their department's key codes, grouped by category, with Team-Lead-set times while preparing a report
 - Browse report history by month; multi-day date ranges remain grouped as one report
 - Edit or delete their own reports. The form blocks reports on a date they already reported, and future dates.
 
@@ -115,12 +123,12 @@ leadlift-dashboard/
 ├── css/styles.css    ← all styling (colours are in :root at the top)
 ├── assets/           ← Leadlift Media logo
 └── js/
-    ├── data.js       ← departments, admin code, default task codes
+    ├── data.js       ← departments, Team Lead access code, default task codes
     ├── utils.js      ← date helpers (Sun–Sat weeks) and formatting
     ├── store.js      ← data storage, editable task codes + demo data (localStorage)
     ├── ui.js         ← shared pieces: modal, toast, charts, report cards
     ├── auth.js       ← login / sign-up logic
-    ├── admin.js      ← boss screen
+    ├── admin.js      ← Team Lead screen (one per department)
     ├── employee.js   ← employee screen
     ├── owner.js      ← owner organization and bonus dashboard
     └── app.js        ← picks which screen to show
@@ -136,4 +144,4 @@ Bonus figures are also calculated in the browser, so anyone could change them wi
 developer tools. Before the team uses it for real, connect a backend such as Firebase, Supabase, or your own Node/Express API with a database.
 Only `js/store.js` needs to change, because the rest of the app reads and writes data only through `Store`.
 
-To restore the demo data, log in as admin and click **Reset demo data**.
+To restore the demo data, log in with a Team Lead account and click **Reset demo data**.

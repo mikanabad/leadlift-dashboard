@@ -1,5 +1,5 @@
 /* =========================================================
-   Login / Sign-up (Admin + Employee)
+   Login / Sign-up (Team Lead + Employee)
    ========================================================= */
 
 const Auth = {
@@ -57,7 +57,8 @@ const Auth = {
     const syncSignupRole = () => {
       const role = signupForm.querySelector('input[name="role"]:checked').value;
       const isEmployee = role === 'employee';
-      document.getElementById('field-dept').hidden = role !== 'employee';
+      // Employees and Team Leads both belong to a department.
+      document.getElementById('field-dept').hidden = role === 'owner';
       document.getElementById('field-start-date').hidden = !isEmployee;
       signupStartDate.required = isEmployee;
       if (!isEmployee) signupStartDate.value = '';
@@ -88,7 +89,7 @@ const Auth = {
         return this.error(loginForm, 'Incorrect email or password.');
       }
       if (user.role !== role) {
-        const roleName = user.role === 'owner' ? 'the Owner' : user.role === 'admin' ? 'an Admin' : 'an Employee';
+        const roleName = user.role === 'owner' ? 'the Owner' : user.role === 'admin' ? `the ${user.dept} Team Lead account` : 'an Employee';
         return this.error(loginForm, `This account is registered as ${roleName}. Switch the role above.`);
       }
       Store.setSession(user.id);
@@ -115,12 +116,17 @@ const Auth = {
       if (password.length < 6) return this.error(signupForm, 'Password must be at least 6 characters.');
       if (password !== fd.get('confirm')) return this.error(signupForm, 'Passwords do not match.');
       if (Store.findUserByEmail(email)) return this.error(signupForm, 'An account with this email already exists.');
-      if (role === 'employee' && !dept) return this.error(signupForm, 'Please choose your department.');
-      if (role === 'employee' && !Store.departments().includes(dept)) return this.error(signupForm, 'Please choose an available department.');
+      if (!dept) return this.error(signupForm, 'Please choose your department.');
+      if (!Store.departments().includes(dept)) return this.error(signupForm, 'Please choose an available department.');
       if (role === 'employee' && !startDate) return this.error(signupForm, 'Please choose your start date at the company.');
       if (role === 'employee' && startDate > U.toISO(U.today())) return this.error(signupForm, 'Start date cannot be in the future.');
       if (role === 'admin' && fd.get('adminCode').trim() !== APP_CONFIG.adminSignupCode) {
-        return this.error(signupForm, 'Invalid admin access code.');
+        return this.error(signupForm, 'Invalid Team Lead access code.');
+      }
+      // One shared Team Lead account per department: every team lead of that department uses it.
+      const existingLead = role === 'admin' && Store.teamLeadFor(dept);
+      if (existingLead) {
+        return this.error(signupForm, `${dept} already has its Team Lead account (${existingLead.email}). All ${dept} team leads share that login: ask your Owner for it.`);
       }
 
       const user = Store.addUser({
@@ -129,7 +135,7 @@ const Auth = {
         email,
         password: Store.hashPassword(password),
         role,
-        dept: role === 'employee' ? dept : null,
+        dept,
         startDate: role === 'employee' ? startDate : null,
         ...(role === 'employee' ? { employmentType, ...(employmentType === 'trainee' ? { afterTraining } : {}) } : {}),
         ...(role === 'employee' ? { targetPointsPerHour: 60, hourlyWage: APP_CONFIG.defaultHourlyWage, bonusRate: 10 } : {}),

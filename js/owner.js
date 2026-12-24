@@ -26,30 +26,35 @@ const Owner = {
 
   /** Hours, points and performance for one employee in one Sunday–Saturday week (default: the selected week). */
   statsFor(user, week = this.week || U.weekStart(U.today())) {
-    const taskPoints = new Map(Store.taskCodes().map((task) => [task.code, Number(task.points) || 0]));
     const weekStart = U.toISO(week);
     const weekEnd = U.toISO(U.addDays(week, 6));
-    let hours = 0;
+    let hours = 0;       // all hours reported (used for pay and bonuses)
+    let perfHours = 0;   // hours used for performance: own-task time is left out when the Owner chose that
+    let ownMinutes = 0;
     let points = 0;
     Store.reports().filter((report) => report.userId === user.id).forEach((report) => {
       const days = Store.reportDays(report);
       const daysInWeek = days.filter((day) => day >= weekStart && day <= weekEnd).length;
       if (!daysInWeek || !days.length) return;
       const share = daysInWeek / days.length;
-      hours += (Number(report.hours) || 0) * share;
-      points += (report.tasks || []).reduce((sum, task) => (
-        sum + (Number(task.qty) || 0) * (taskPoints.get(task.code) || 0)
-      ), 0) * share;
+      const value = Store.reportPoints(report.tasks);
+      const reportHours = Number(report.hours) || 0;
+      hours += reportHours * share;
+      perfHours += Math.max(0, reportHours - value.excludedHours) * share;
+      ownMinutes += value.ownMinutes * share;
+      points += value.total * share;
     });
     const target = Number(user.targetPointsPerHour) || 60;
     const hourlyWage = Number(user.hourlyWage) || 0;
     const bonusRate = Number(user.bonusRate) || 0;
-    const pointsPerHour = hours > 0 ? points / hours : 0;
+    const pointsPerHour = perfHours > 0 ? points / perfHours : 0;
     const rawPerformance = target > 0 ? pointsPerHour / target : 0;
     const cap = Number(APP_CONFIG.performanceCap) || 1;
     return {
       user,
       hours,
+      perfHours,
+      ownMinutes,
       points,
       pointsPerHour,
       target,
@@ -281,6 +286,12 @@ const Owner = {
             <div class="card-head"><div><h2>Points per key task</h2><p class="muted">Grouped by department. Employees earn these points for every task they report. 1 point = 1 standard minute of work, so a task worth 5 points takes about 5 minutes. Changing a value here updates every employee's performance % and bonus.</p></div></div>
             <form id="owner-points-visibility" class="board-settings">
               <label class="check"><input type="checkbox" name="showPointsToEmployees" ${Store.settings().showPointsToEmployees ? 'checked' : ''}> <span><b>Show points to employees</b><small>Employees see points per report while writing it, in View report and in each report's key-task summary. Turn this on once points are set for every key code.</small></span></label>
+              <label class="field own-task-mode"><span><b>Employees' own tasks</b> (a code not in the reference, with their own time, like <code>##update-client-sheet 45m</code>)</span>
+                <select name="customTaskMode">
+                  <option value="exclude" ${Store.settings().customTaskMode !== 'points' ? 'selected' : ''}>Don't lower performance: their time is left out of performance</option>
+                  <option value="points" ${Store.settings().customTaskMode === 'points' ? 'selected' : ''}>Count as points: 1 point per minute</option>
+                </select>
+              </label>
             </form>
             ${this.renderTaskPoints(bonusDept)}
           </section>
@@ -300,9 +311,11 @@ const Owner = {
 
   boardKey: '',
 
-  /** Team board for managers: pick any team or department. Shared by the Owner and Admin screens. */
+  /** Team board for managers: pick any team or department. Shared by the Owner and Team Lead screens. */
   boardPage(departments, week = this.week, id = 'owner-team-board') {
-    const teams = this.staffedTeams(this.allTeamStats()).map((st) => st.team);
+    // A Team Lead passes only their own department, so only its teams are offered.
+    const teams = this.staffedTeams(this.allTeamStats()).map((st) => st.team)
+      .filter((t) => departments.includes(t.department));
     const options = [
       ...teams.map((t) => ({ key: `team:${t.id}`, label: `${t.department} · ${t.name}` })),
       ...departments.map((d) => ({ key: `dept:${d}`, label: `${d} · whole department` })),
@@ -317,23 +330,23 @@ const Owner = {
     return Employee.teamBoard({ manager: true, team, dept: kind === 'dept' ? value : null, week, picker, id });
   },
 
-  /** Departments & teams page. Shared by the Owner and Admin screens. */
-  organizationSection(departments, employees, stats, { sectionId, hidden, showPerformance, showBoardSettings = false }) {
+  /** Departments & teams page. Shared by the Owner and Team Lead screens (a Team Lead gets only their department). */
+  organizationSection(departments, employees, stats, { sectionId, hidden, showPerformance, showBoardSettings = false, canAddDepartment = true }) {
     const editingName = this.editingTeamId ? (Store.teams().find((t) => t.id === this.editingTeamId)?.name || 'team') : '';
     return `
         <section id="${sectionId}" class="dashboard-section org-section" ${hidden ? 'hidden' : ''}>
           <div class="page-head">
-            <div><span class="eyebrow">Organization</span><h1>Departments & teams</h1><p class="muted">Create departments, then assign each team's leader and members.</p></div>
+            <div><span class="eyebrow">Organization</span><h1>${canAddDepartment ? 'Departments & teams' : `${U.esc(departments[0] || '')} teams`}</h1><p class="muted">${canAddDepartment ? 'Create departments, then assign each team\'s leader and members.' : 'Create and edit the teams in your department, and set each team\'s leader and members.'}</p></div>
           </div>
-          <div class="owner-management-grid">
-            <section class="card">
-              <div class="card-head"><div><h2>Add department</h2><p class="muted">New departments are shared with employee signup and admin/owner views.</p></div></div>
+          <div class="owner-management-grid ${canAddDepartment ? '' : 'is-single'}">
+            ${canAddDepartment ? `<section class="card">
+              <div class="card-head"><div><h2>Add department</h2><p class="muted">New departments are shared with employee signup, Team Lead sign-up and the Owner's views.</p></div></div>
               <form id="owner-department-form" novalidate>
                 <label class="field"><span>Department name</span><input name="department" maxlength="60" placeholder="Review Management" required></label>
                 <p class="form-error" hidden></p>
                 <div class="form-actions"><button class="btn btn-primary" type="submit">Add department</button></div>
               </form>
-            </section>
+            </section>` : ''}
             <section class="card">
               <div class="card-head"><div><h2>${editingName ? `Edit ${U.esc(editingName)}` : 'Create team'}</h2><p class="muted">${editingName ? 'Change the leader or members, then select Save team.' : 'Each team needs one leader and at least one member.'}</p></div></div>
               ${this.renderTeamForm(departments, employees)}
@@ -351,7 +364,7 @@ const Owner = {
           })() : ''}
           <section class="card">
             <div class="card-head"><div><h2>Current teams</h2><p class="muted">Teams are grouped by department. New departments appear here when added.</p></div></div>
-            ${this.renderTeamDirectory(stats, showPerformance)}
+            ${this.renderTeamDirectory(stats, showPerformance, departments)}
           </section>
         </section>`;
   },
@@ -434,8 +447,7 @@ const Owner = {
       <option value="${U.esc(employee.id)}" ${employee.id === selectedId ? 'selected' : ''}>${U.esc(employee.name)}</option>`).join('')}`;
   },
 
-  renderTeamDirectory(teamStats, showPerformance = true) {
-    const departments = Store.departments();
+  renderTeamDirectory(teamStats, showPerformance = true, departments = Store.departments()) {
     if (!departments.length) return '<p class="empty">No departments yet. Add a department to organize teams.</p>';
     return departments.map((department) => {
       const teams = teamStats.filter((stat) => stat.team.department === department);
@@ -640,6 +652,12 @@ const Owner = {
       if (event.target.id === 'owner-team-department') this.refreshTeamOptions();
       if (event.target.id === 'owner-team-leader') this.refreshTeamName();
       if (event.target.id === 'manager-board-select') { this.boardKey = event.target.value; this.render(); }
+      if (event.target.name === 'customTaskMode') {
+        Store.saveSettings({ customTaskMode: event.target.value });
+        this.render();
+        UI.toast(event.target.value === 'points' ? 'Own tasks now count 1 point per minute.' : 'Own-task time is now left out of performance.');
+        return;
+      }
       if (event.target.closest('#owner-points-visibility')) {
         const on = event.target.checked;
         Store.saveSettings({ showPointsToEmployees: on });
